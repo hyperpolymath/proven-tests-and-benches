@@ -28,7 +28,10 @@ import Data.List.Elem
 -- (ProvenTests.Types) under a second name — two declarations of one
 -- concept that nothing in the build keeps in step (ptb#46 D3). It is now
 -- an alias, with the old constructor spellings kept as alias functions
--- so existing references keep compiling.
+-- so existing references keep compiling. Note: alias functions are not
+-- constructors, so a `case` pattern on `TropicalTypeTest` must be rewritten
+-- to `Tropical` — no in-tree code pattern-matches on the old names (verified
+-- by grep 2026-11-29).
 public export
 TypeSafeSubcategory : Type
 TypeSafeSubcategory = TypeSafeCategory

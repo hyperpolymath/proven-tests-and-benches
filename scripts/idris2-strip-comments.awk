@@ -30,7 +30,10 @@ BEGIN {
   n = length(line)
   while (i <= n) {
     if (state == "block") {
-      if (substr(line, i, 2) == "-}") {
+      if (substr(line, i, 2) == "{-") {
+        depth++          # Idris2 block comments nest
+        i += 2
+      } else if (substr(line, i, 2) == "-}") {
         depth--
         i += 2
         if (depth == 0) state = "code"
@@ -58,6 +61,23 @@ BEGIN {
     if (two == "--") break                                            # line comment
     c = substr(line, i, 1)
     if (c == "\"") { state = "string"; out = out c; i++; continue }
+    # Character literal ('a', '\n', '\''): a quote inside it must not open
+    # string state. Keep it verbatim.
+    if (c == "'") {
+      if (substr(line, i + 1, 1) == "\\" && substr(line, i + 3, 1) == "'") {
+        out = out substr(line, i, 4)
+        i += 4
+        continue
+      }
+      if (substr(line, i + 2, 1) == "'") {
+        out = out substr(line, i, 3)
+        i += 3
+        continue
+      }
+      out = out c
+      i++
+      continue
+    }
     out = out c
     i++
   }

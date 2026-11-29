@@ -99,6 +99,7 @@ clean:
 # needs reuse and jq, and exits 2 rather than passing when either is missing)
 lint:
     bash scripts/check-escape-hatches.sh
+    bash scripts/test-check-escape-hatches.sh
     bash scripts/check-reuse.sh
 
 # Print the shields.io badge URL for the current CRG grade

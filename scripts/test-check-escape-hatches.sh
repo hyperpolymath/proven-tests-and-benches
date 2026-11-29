@@ -35,6 +35,9 @@ module FixtureA
 ||| idris_crash and hole syntax ?myHole
 {- a block comment quoting partial and covering,
    {- nested block quoting assert_smaller -} still a comment -}
+-- a quote char literal does not open a string: '"' then -- assert_total
+q : Char
+q = '"'
 foo : Nat
 foo = 42
 IDR
