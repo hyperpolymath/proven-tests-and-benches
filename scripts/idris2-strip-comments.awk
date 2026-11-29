@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
+#
+# idris2-strip-comments.awk — strip Idris2 comments from stdin (or file args),
+# string-aware, so that lints can distinguish a banned token QUOTED in a
+# comment from one actually USED in code (ptb#59).
+#
+# Rules implemented (matching the Idris2 lexer closely enough for a lint):
+#   * `--` outside a string starts a line comment (Idris2 reserves `--`;
+#     operators may not begin with it), so the rest of the line is dropped.
+#   * A line whose first non-whitespace is `|||` is a doc comment: dropped.
+#   * `{- ... -}` block comments nest and may span lines: dropped.
+#   * `"..."` strings (with `\"` escapes) are kept verbatim; comment markers
+#     inside a string do not start a comment. A string ending in a line-
+#     continuation backslash stays open across the line break.
+#
+# Output preserves line numbers: every input line yields exactly one output
+# line (possibly emptied), so `grep -n` line numbers stay valid.
+
+BEGIN {
+  state = "code"   # code | block | string
+  depth = 0        # block-comment nesting depth
+}
+
+{
+  line = $0
+  out = ""
+  i = 1
+  n = length(line)
+  while (i <= n) {
+    if (state == "block") {
+      if (substr(line, i, 2) == "-}") {
+        depth--
+        i += 2
+        if (depth == 0) state = "code"
+      } else {
+        i++
+      }
+      continue
+    }
+    if (state == "string") {
+      c = substr(line, i, 1)
+      out = out c
+      if (c == "\\") {
+        out = out substr(line, i + 1, 1)
+        i += 2
+        continue
+      }
+      if (c == "\"") state = "code"
+      i++
+      continue
+    }
+    # code state
+    if (out ~ /^[[:space:]]*$/ && substr(line, i, 3) == "|||") break  # doc comment line
+    two = substr(line, i, 2)
+    if (two == "{-") { state = "block"; depth = 1; i += 2; continue }
+    if (two == "--") break                                            # line comment
+    c = substr(line, i, 1)
+    if (c == "\"") { state = "string"; out = out c; i++; continue }
+    out = out c
+    i++
+  }
+  # A string cannot span lines unless the line ends in a continuation backslash.
+  if (state == "string" && line !~ /\\$/) state = "code"
+  print out
+}
