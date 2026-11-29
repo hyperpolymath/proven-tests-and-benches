@@ -188,7 +188,9 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>"
 SPDX-License-Identifier = "MPL-2.0"
 
-# Existing authored documentation receives metadata without editing its body.
+# Two existing documentation files carry CC-BY-SA-4.0 declarations in-file.
+# Preserve their original bytes: record confirmed authorship here instead of
+# editing existing-file SPDX headers (the estate's no-header-sweep rule).
 [[annotations]]
 path = ["docs/PARSER-CONTRACT.adoc", "docs/TAXONOMY-VERSION-BOUNDARY.adoc"]
 precedence = "aggregate"
