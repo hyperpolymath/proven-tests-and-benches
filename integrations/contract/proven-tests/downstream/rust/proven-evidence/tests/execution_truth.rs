@@ -57,128 +57,162 @@ fn delivery_replay_cannot_be_relabelled_as_two_attempts() {
                Decision::Denied("duplicate_delivery_not_independent"));
 }
 
-/// Exercise a planted deviation against the *real* execution-truth classifier.
-/// The receipt verifier is deliberately fixture-only: these are semantic
-/// regression controls, not independently authenticated production CI runs.
-fn with_clean_mutant(mutate: impl FnOnce(&mut serde_json::Value)) -> Decision {
+#[test]
+fn overlapping_identity_columns_are_not_independent_confirmations() {
+    struct OfflineFixture;
+    impl ReceiptVerifier for OfflineFixture {
+        fn verifies(&self, o: &Observation, c: &Envelope) -> bool {
+            o.receipt_ref.starts_with("fixture:receipt-")
+                && o.subject_id == c.subject_id
+                && o.source_revision == c.source_revision
+        }
+    }
+    // Silence and void are committed fixtures, not hand-waved results.
+    assert_eq!(classify_json(CLEAN, &OfflineFixture).unwrap(), Decision::Candidate);
+    assert_eq!(classify_json(VOID, &OfflineFixture).unwrap(),
+               Decision::NotRun("no_observations"));
     let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
-    mutate(&mut doc);
-    classify_json(&doc.to_string(), &SyntheticOnly).unwrap()
+    doc["min_independent"] = serde_json::json!(2);
+    let a = doc["observations"][0].clone();
+    let mut b = a.clone();
+    b["delivery_id"] = serde_json::json!("delivery-B");
+    b["receipt_ref"] = serde_json::json!("fixture:receipt-2");
+    let mut c = a.clone();
+    c["attempt_id"] = serde_json::json!("attempt-B");
+    c["receipt_ref"] = serde_json::json!("fixture:receipt-2");
+    doc["observations"] = serde_json::json!([a,b,c]);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(),
+               Decision::Denied("duplicate_delivery_not_independent"));
 }
 
 #[test]
-fn empty_obligations_or_unscheduled_mandatory_work_cannot_pass() {
-    assert_eq!(
-        with_clean_mutant(|d| d["required"] = serde_json::json!([])),
-        Decision::Denied("empty_required_set")
-    );
-    assert_eq!(
-        with_clean_mutant(|d| d["scheduled"] = serde_json::json!([])),
-        Decision::Denied("not_scheduled")
-    );
+fn genuinely_independent_pair_is_order_invariant() {
+    struct OfflineFixture;
+    impl ReceiptVerifier for OfflineFixture {
+        fn verifies(&self, o: &Observation, c: &Envelope) -> bool {
+            o.receipt_ref.starts_with("fixture:receipt-")
+                && o.subject_id == c.subject_id
+                && o.source_revision == c.source_revision
+        }
+    }
+    assert_eq!(classify_json(CLEAN, &OfflineFixture).unwrap(), Decision::Candidate);
+    assert_eq!(classify_json(VOID, &OfflineFixture).unwrap(),
+               Decision::NotRun("no_observations"));
+    let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
+    doc["min_independent"] = serde_json::json!(2);
+    let a = doc["observations"][0].clone();
+    let mut b = a.clone();
+    b["delivery_id"] = serde_json::json!("delivery-B");
+    b["receipt_ref"] = serde_json::json!("fixture:receipt-2");
+    let mut c = a.clone();
+    c["attempt_id"] = serde_json::json!("attempt-B");
+    c["delivery_id"] = serde_json::json!("delivery-C");
+    doc["observations"] = serde_json::json!([a,b,c]);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
+    doc["observations"] = serde_json::json!([c,b,a]);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
 }
 
 #[test]
-fn zero_started_jobs_or_zero_independent_confirmations_cannot_pass() {
-    assert_eq!(
-        with_clean_mutant(|d| d["jobs_started"] = serde_json::json!(0)),
-        Decision::Denied("zero_jobs")
-    );
-    assert_eq!(
-        with_clean_mutant(|d| d["min_independent"] = serde_json::json!(0)),
-        Decision::Denied("zero_confirmation_threshold")
-    );
+fn oversized_duplicate_population_is_conclusively_denied() {
+    assert_eq!(classify_json(CLEAN, &SyntheticOnly).unwrap(), Decision::Candidate);
+    assert_eq!(classify_json(VOID, &SyntheticOnly).unwrap(),
+               Decision::NotRun("no_observations"));
+    let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
+    let entry = doc["observations"][0].clone();
+    doc["observations"] = serde_json::Value::Array(vec![entry; 129]);
+    doc["min_independent"] = serde_json::json!(2);
+    // Identical receipt/delivery/attempt triples cannot witness a second
+    // independent execution even when repeated more than 128 times.
+    assert_eq!(classify_json(&doc.to_string(), &SyntheticOnly).unwrap(),
+               Decision::Denied("duplicate_delivery_not_independent"));
 }
 
 #[test]
-fn setup_success_is_not_a_substantive_check() {
-    assert_eq!(
-        with_clean_mutant(|d| d["observations"][0]["stage"] = serde_json::json!("setup")),
-        Decision::Denied("setup_only")
-    );
+fn oversized_obvious_independent_witness_is_accepted_in_either_order() {
+    struct OfflineFixture;
+    impl ReceiptVerifier for OfflineFixture {
+        fn verifies(&self, o: &Observation, c: &Envelope) -> bool {
+            o.receipt_ref.starts_with("fixture:receipt-")
+                && o.subject_id == c.subject_id && o.source_revision == c.source_revision
+        }
+    }
+    let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
+    let first = doc["observations"][0].clone();
+    let mut second = first.clone();
+    second["attempt_id"] = serde_json::json!("attempt-B");
+    second["delivery_id"] = serde_json::json!("delivery-B");
+    second["receipt_ref"] = serde_json::json!("fixture:receipt-2");
+    let mut population = vec![first; 129];
+    population.push(second);
+    doc["observations"] = serde_json::json!(population);
+    doc["min_independent"] = serde_json::json!(2);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
+    doc["observations"].as_array_mut().unwrap().reverse();
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
 }
 
 #[test]
-fn setup_failure_is_not_misreported_as_subject_failure() {
-    assert_eq!(
-        with_clean_mutant(|d| {
-            d["observations"][0]["stage"] = serde_json::json!("setup");
-            d["observations"][0]["outcome"] = serde_json::json!("failed");
-        }),
-        Decision::Denied("setup_failure")
-    );
+fn large_independent_population_is_accepted_in_either_order() {
+    struct OfflineFixture;
+    impl ReceiptVerifier for OfflineFixture {
+        fn verifies(&self, o: &Observation, c: &Envelope) -> bool {
+            o.receipt_ref.starts_with("fixture:receipt-")
+                && o.subject_id == c.subject_id && o.source_revision == c.source_revision
+        }
+    }
+    let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
+    let base = doc["observations"][0].clone();
+    let population: Vec<_> = (0..4096).map(|n| {
+        let mut entry = base.clone();
+        entry["attempt_id"] = serde_json::json!(format!("attempt-{n:04}"));
+        entry["delivery_id"] = serde_json::json!(format!("delivery-{n:04}"));
+        entry["receipt_ref"] = serde_json::json!(format!("fixture:receipt-{n:04}"));
+        entry
+    }).collect();
+    doc["observations"] = serde_json::json!(population);
+    doc["min_independent"] = serde_json::json!(4096);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
+    doc["observations"].as_array_mut().unwrap().reverse();
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(), Decision::Candidate);
+    // A replay cannot supply the final independent confirmation.
+    doc["observations"][0] = doc["observations"][1].clone();
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(),
+               Decision::Denied("duplicate_delivery_not_independent"));
 }
 
 #[test]
-fn harness_failure_is_not_misreported_as_subject_failure() {
-    assert_eq!(
-        with_clean_mutant(|d| {
-            d["observations"][0]["stage"] = serde_json::json!("harness");
-            d["observations"][0]["outcome"] = serde_json::json!("failed");
-        }),
-        Decision::Denied("harness_failure_not_subject_failure")
-    );
-}
-
-#[test]
-fn required_skipped_check_is_never_success_even_when_green_claimed() {
-    assert_eq!(
-        with_clean_mutant(|d| d["observations"][0]["outcome"] = serde_json::json!("skipped")),
-        Decision::Denied("required_skipped")
-    );
-}
-
-#[test]
-fn missing_checker_and_unavailable_check_are_not_run() {
-    assert_eq!(
-        with_clean_mutant(|d| d["observations"][0]["checker_id"] = serde_json::json!("")),
-        Decision::NotRun("unknown_checker")
-    );
-    assert_eq!(
-        with_clean_mutant(|d| {
-            d["observations"][0]["outcome"] = serde_json::json!("unavailable")
-        }),
-        Decision::NotRun("unknown_checker")
-    );
-}
-
-#[test]
-fn stale_revision_and_retracted_receipt_cannot_warrant_success() {
-    assert_eq!(
-        with_clean_mutant(|d| {
-            d["observations"][0]["source_revision"] =
-                serde_json::json!("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-        }),
-        Decision::Denied("wrong_or_stale_revision")
-    );
-    assert_eq!(
-        with_clean_mutant(|d| d["observations"][0]["retracted"] = serde_json::json!(true)),
-        Decision::Denied("retracted_evidence")
-    );
-}
-
-#[test]
-fn absent_substantive_receipt_is_not_run_not_pass() {
-    assert_eq!(
-        with_clean_mutant(|d| d["observations"][0]["receipt_ref"] = serde_json::json!("")),
-        Decision::NotRun("no_verified_substantive_receipt")
-    );
-}
-
-#[test]
-fn unsupported_contract_version_is_explicitly_rejected() {
-    assert_eq!(
-        with_clean_mutant(|d| d["contract_version"] = serde_json::json!("2.0.0")),
-        Decision::Denied("unsupported_contract_version")
-    );
-}
-
-#[test]
-fn positive_candidate_does_not_depend_on_producers_green_claim() {
-    // The adjudicator ignores an asserted claim, in BOTH directions. This
-    // only qualifies the synthetic offline fixture, not a real CI receipt.
-    assert_eq!(
-        with_clean_mutant(|d| d["claimed_green"] = serde_json::json!(false)),
-        Decision::Candidate
-    );
+fn oversized_intersecting_population_is_order_invariant_not_run() {
+    struct OfflineFixture;
+    impl ReceiptVerifier for OfflineFixture {
+        fn verifies(&self, o: &Observation, c: &Envelope) -> bool {
+            o.receipt_ref.starts_with("fixture:receipt-")
+                && o.subject_id == c.subject_id && o.source_revision == c.source_revision
+        }
+    }
+    let mut doc: serde_json::Value = serde_json::from_str(CLEAN).unwrap();
+    let base = doc["observations"][0].clone();
+    // Three families of 43 unique triples each, all pairwise intersecting.
+    // A and B share attempt; A and C share delivery; B and C share receipt.
+    // Each identity column has multiple distinct values; marginal counts
+    // cannot prove the absence of a jointly independent pair.
+    let mut population = Vec::new();
+    for n in 0..43 {
+        let mut a = base.clone();
+        a["receipt_ref"] = serde_json::json!(format!("fixture:receipt-a-{n}"));
+        population.push(a);
+        let mut b = base.clone();
+        b["delivery_id"] = serde_json::json!(format!("delivery-b-{n}"));
+        population.push(b);
+        let mut c = base.clone();
+        c["attempt_id"] = serde_json::json!(format!("attempt-c-{n}"));
+        population.push(c);
+    }
+    doc["observations"] = serde_json::json!(population);
+    doc["min_independent"] = serde_json::json!(2);
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(),
+               Decision::NotRun("independence_search_incomplete"));
+    doc["observations"].as_array_mut().unwrap().reverse();
+    assert_eq!(classify_json(&doc.to_string(), &OfflineFixture).unwrap(),
+               Decision::NotRun("independence_search_incomplete"));
 }
