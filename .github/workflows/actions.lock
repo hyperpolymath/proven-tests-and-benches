@@ -19,8 +19,9 @@ workflows:
         - 'metadatastician/standards@75bd5994470661a099df562d6d5ad2fe744dbd66'
     '.github/workflows/label-triage.yml': []
     '.github/workflows/labels.yml': []
-    '.github/workflows/mirror.yml':
-        - 'metadatastician/standards@75bd5994470661a099df562d6d5ad2fe744dbd66'
+    '.github/workflows/mirror.yml': []
+    '.github/workflows/proven-lock-gate.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/push-email-notify.yml':
         - 'hyperpolymath/smtp-notify-action@v0.5.1'
     '.github/workflows/scorecard.yml':
