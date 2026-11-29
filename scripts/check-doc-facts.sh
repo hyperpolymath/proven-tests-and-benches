@@ -117,7 +117,10 @@ check_cell_count() {
   say "computed: lattice cells = $n (Cells.idr cellTests)"
   grep -qE "The ${n} lattice cells" ARCHITECTURE.adoc \
     || bad "ARCHITECTURE.adoc does not describe 'The ${n} lattice cells'"
-  tr '\n' ' ' < TEST-NEEDS.adoc | grep -q "(${n} lattice cells + 1 self-classification)" \
+  # RE011: capture before matching -- piping into `grep -q` under pipefail can
+  # kill the writer with SIGPIPE (status 141) and read a match as no match.
+  test_needs_one_line="$(tr '\n' ' ' < TEST-NEEDS.adoc)"
+  grep -q "(${n} lattice cells + 1 self-classification)" <<<"$test_needs_one_line" \
     || bad "TEST-NEEDS.adoc does not say '(${n} lattice cells + 1 self-classification)'"
 }
 
@@ -683,7 +686,8 @@ corpus_selftest_case() { # <name> <tree> <mode> <want-rc> <want-substring> [env-
     printf '%s\n' "$out" | sed 's/^/    | /' >&2
     return
   fi
-  if ! printf '%s\n' "$out" | grep -qF -- "$pin"; then
+  # RE011: capture-before-match, same SIGPIPE/pipefail hazard as line ~120.
+  if ! grep -qF -- "$pin" <<<"$out"; then
     bad "selftest '$case_name' (${mode}): exit ${rc} was right but the reason was not — expected output containing: ${pin}"
     printf '%s\n' "$out" | sed 's/^/    | /' >&2
     return
