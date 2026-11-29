@@ -84,6 +84,11 @@ jobs:
       - name: Check for proof escape hatches
         run: bash scripts/check-escape-hatches.sh
 
+      # Both arms of the comment-aware lint: a quoted token in a comment
+      # must pass, a real use must fail (ptb#59).
+      - name: Self-test the escape-hatch lint
+        run: bash scripts/test-check-escape-hatches.sh
+
       # The anti-drift gate: every fact a document asserts (module counts,
       # package counts, lattice cells, taxonomy axes, the CRG grade+badge, the
       # DEBT register's own size) is COMPUTED from its source of truth and
