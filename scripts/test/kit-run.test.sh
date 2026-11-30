@@ -19,6 +19,7 @@
 #   9  mixed pass+fail                      -> exit 1, executed = passed + failed = 2
 #  10  report is written ONLY to --report   -> nothing else appears under the work dir
 #  11  every report satisfies section 3 of the contract (mirrored here in jq)
+#  13  a check with a missing member file makes the whole run exit 2 (LAYER2-CONTRACT 2.1)
 #  12  if PROVEN_KIT_RUN is set (layer 3's scripts/proven-kit-run.sh from the cicd
 #      checkout of PR #205) the real consumer accepts pass, fail and not-performed
 #
@@ -139,6 +140,14 @@ expect "8 a missing compiler exits 2, not 1" 2 '.not_performed == true'
 # 9: mixed.
 run_kit mixed contract --lang c --root "$WORK/mixed"
 expect "9 mixed exits 1 with executed = passed + failed = 2" 1 '.executed == 2 and .passed == 1 and .failed == 1'
+
+# 13 (LAYER2-CONTRACT 2.1): a check that cannot run because a member file is missing
+# makes the WHOLE run exit 2; the passing check beside it must not be reported as a pass.
+make_contract "$WORK/partial/.proven-kit/contract/c-abi/a-ok" 7 || exit 2
+make_contract "$WORK/partial/.proven-kit/contract/c-abi/b-nofile" 7 || exit 2
+rm -f "$WORK/partial/.proven-kit/contract/c-abi/b-nofile/consumer.c"
+run_kit partial contract --lang c --root "$WORK/partial"
+expect "13 a missing member file makes the whole run exit 2 (no partial pass)" 2 '.not_performed == true and .passed == 1'
 
 # 10: only --report is written.
 before="$(find "$WORK/good" -type f | LC_ALL=C sort | sha256sum)"
