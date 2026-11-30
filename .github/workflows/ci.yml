@@ -144,6 +144,12 @@ jobs:
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh scripts/test/*.sh
 
+      # kit/run (layer-2 contract): unsupported category, unsupported language,
+      # zero checks and a missing compiler must exit 2 (never 0); a failing
+      # contract exits 1. Builds its C fixtures itself; cc and jq are on the runner.
+      - name: Self-test kit/run
+        run: bash scripts/test/kit-run.test.sh
+
       # Workflows carry symbolic version refs (this account startup-refuses
       # bare-SHA uses:), so runtime immutability rests on this step: verify the
       # tags still resolve to the SHAs recorded in actions.lock. A re-pointed
