@@ -40,7 +40,7 @@ honest correspondence is *only* between Actually-Proven ladder files and the
 
 `scripts/emit-aggregate-inputs.sh <run-report.json>` extracts the distinct
 `proof_file` paths from the Actually-Proven entries of the JSON run report
-(`--report`, schema_version 1) and invokes
+(`--report`, schema_version 2) and invokes
 `panic-attack aggregate --proof <file> --label <name>` for each. panic-attack
 already ingests `.idr` files, so this needs nothing new on its side.
 
