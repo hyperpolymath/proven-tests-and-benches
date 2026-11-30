@@ -67,8 +67,9 @@ expect "2 no PROVEN_PIN is NOT PERFORMED" 2 "NOT PERFORMED: proven ordering laws
 
 expect "3 declared delegation says DELEGATED, not a skip" 0 "DELEGATED: proven subject report" \
   env CI_BUILD_DELEGATES_PROVEN=1 bash "$GUARD" "proven subject report" "no proven checkout found"
+deleg_out="$(env CI_BUILD_DELEGATES_PROVEN=1 bash "$GUARD" a b 2>&1)"
 check "3b delegation output never says SKIPPED" \
-  bash -c '! env CI_BUILD_DELEGATES_PROVEN=1 bash "$1" a b 2>&1 | grep -q SKIPPED' _ "$GUARD"
+  bash -c '! grep -q SKIPPED <<<"$1"' _ "$deleg_out"
 
 expect "3c a delegation value other than 1 is not delegation" 2 "NOT PERFORMED" \
   env CI_BUILD_DELEGATES_PROVEN=yes bash "$GUARD" "proven subject report" "no proven checkout found"
