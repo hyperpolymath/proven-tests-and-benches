@@ -36,3 +36,17 @@ A report carrying 252 as its v2 denominator is *invalid*, even if it happens
 to contain genuine tests. The v2 schema is a historical wire contract, not
 the current standards taxonomy. A v2 report that is structurally valid does
 not thereby establish authentic external execution or full coverage.
+
+== The schema-v3 vocabulary file
+
+`integrations/contract/proven-tests/taxonomy-v3.json` pins the successor
+vocabulary: `schema_version` 3, the 17 v2 categories in their v2 order, then
+category 18 `Coupling` (standards "18. Coupling / Drift-freedom Tests"), and the
+same 14 aspects. Its wire id in the kit is `coupling`.
+
+This file is a *vocabulary only*. There is no schema-v3 reader, producer,
+validator, denominator (252) or report yet; every item in the migration list
+above is still outstanding, and `taxonomy-v2.json` is unchanged. The controls in
+`scripts/test/taxonomy-versions.test.sh` hold the two files apart: v2 keeps
+exactly 17 categories and never contains `Coupling`; v3 starts with v2's 17 in
+order and adds only `Coupling`.
