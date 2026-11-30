@@ -91,11 +91,11 @@ if [ -f "$PROVEN_ROOT/MODULE-STATUS.txt" ]; then
   echo "--- running proven subject report (PROVEN_ROOT=$PROVEN_ROOT) ---"
   ( cd integrations/proven && PROVEN_ROOT="$PROVEN_ROOT" ./build/exec/proven-subject-report )
 else
-  # Deliberately loud. A skip here is NOT a pass, and the CRG evidence in
-  # READINESS.adoc depends on this step having run.
-  echo "--- SKIPPED: proven subject report — no proven checkout found ---" >&2
+  # A skip here is NOT a pass, and the CRG evidence in READINESS.adoc depends on
+  # this step having run: exit 2 (NOT PERFORMED), never 0 — unless ci.yml has
+  # declared that it runs this step itself (scripts/not-performed.sh).
   echo "    Searched: ../proven, \$HOME/developer/hyper-repos/CORE/proven" >&2
-  echo "    Set PROVEN_ROOT to grade the subject. A skip is not a pass." >&2
+  bash scripts/not-performed.sh "proven subject report" "no proven checkout found (PROVEN_ROOT=$PROVEN_ROOT)"
 fi
 
 # Laws of proven's vector clocks, proved against proven's own code at
@@ -103,11 +103,15 @@ fi
 # proven's vector-clock laws at PROVEN_PIN") and gates on it; locally this runs
 # whenever the proven checkout found above is a git clone holding the pinned
 # commit, and says so loudly when it does not.
-proven_pin="$(tr -d '[:space:]' < integrations/proven/PROVEN_PIN)"
-if git -C "$PROVEN_ROOT" cat-file -e "${proven_pin}^{commit}" 2>/dev/null; then
+proven_pin=""
+if [ -f integrations/proven/PROVEN_PIN ]; then
+  proven_pin="$(tr -d '[:space:]' < integrations/proven/PROVEN_PIN)"
+fi
+if [ -n "$proven_pin" ] && git -C "$PROVEN_ROOT" cat-file -e "${proven_pin}^{commit}" 2>/dev/null; then
   echo "--- proving proven's vector-clock laws at $proven_pin ---"
   bash scripts/prove-proven-ordering.sh "$PROVEN_ROOT"
 else
-  echo "--- SKIPPED: proven ordering laws — $PROVEN_ROOT does not hold PROVEN_PIN $proven_pin ---" >&2
-  echo "    CI runs this as a hard gate; locally, fetch proven so it holds that commit." >&2
+  # CI runs this as a hard gate itself; locally, fetch proven so it holds the
+  # pinned commit. Without a pin, or without that commit: exit 2, never 0.
+  bash scripts/not-performed.sh "proven ordering laws" "$PROVEN_ROOT does not hold PROVEN_PIN '${proven_pin:-<unset>}'"
 fi
