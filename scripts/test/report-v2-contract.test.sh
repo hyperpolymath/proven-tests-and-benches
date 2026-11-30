@@ -18,6 +18,7 @@
 #   4  NEGATIVE: one entry with a null category   -> exit non-zero, "invalid type: null"
 #   5  NEGATIVE: tampered summary                 -> exit non-zero (check refuses it)
 #   6  counts did not drop: >= 41 entries, all 41+ passed, tiers add up
+#   7  the JSON encoder escapes control characters below U+0020 (needs idris2 + the installed package)
 #
 # Exit codes: 0 every control behaved as planted; 1 at least one did not;
 #             2 NO CHECK PERFORMED (report or validator missing). Never 0.
@@ -93,6 +94,31 @@ if [ "$n" -ge 41 ] && [ "$np" -ge 41 ] && [ "$np" -eq "$n" ] && [ "$tiers" -eq "
 else
   echo "  FAIL  6 counts: entries=$n passed=$np tiers=$tiers (want >=41, all passed, tiers = entries)"
   failed=$((failed + 1))
+fi
+
+# 7: the encoder escapes every control character below U+0020 (RFC 8259), so a
+# result message holding backspace, form feed or 0x01 still yields valid JSON.
+IDRIS="$(command -v idris2 || true)"
+[ -n "$IDRIS" ] || { [ -x "$HOME/.idris2/bin/idris2" ] && IDRIS="$HOME/.idris2/bin/idris2"; }
+if [ -n "$IDRIS" ]; then
+  mkdir -p "$WORK/esc"
+  cat > "$WORK/esc/Esc.idr" <<'IDR'
+module Main
+import ProvenTests.Report
+main : IO ()
+main = putStrLn ("\"" ++ jesc (pack [chr 8, chr 12, chr 1, chr 31, 'x', '"', '\\', '\n']) ++ "\"")
+IDR
+  if (cd "$WORK/esc" && "$IDRIS" -p proven-tests Esc.idr -o esc >/dev/null 2>&1) &&
+     out="$("$WORK/esc/build/exec/esc" 2>&1)" &&
+     jq -e '. == "\b\f\u0001\u001fx\"\\\n"' <<<"$out" >/dev/null 2>&1; then
+    echo "  PASS  7 control characters below U+0020 are escaped into valid JSON"
+    passed=$((passed + 1))
+  else
+    echo "  FAIL  7 jesc did not produce valid, exactly-escaped JSON for control characters"
+    failed=$((failed + 1))
+  fi
+else
+  echo "  NOTE  7 idris2 not found; the control-character escape control was NOT exercised"
 fi
 
 echo "report-v2-contract: $passed passed, $failed failed"

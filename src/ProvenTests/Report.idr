@@ -180,6 +180,12 @@ printReport (MkSuiteReport name tests start end totalCount p f e s) = do
 -- shape that the v2 validator rejects) cannot be written.
 -- Hand-rolled encoder; free-text values are escaped (jesc).
 
+hexDigit : Int -> Char
+hexDigit n = if n < 10 then chr (ord '0' + n) else chr (ord 'a' + (n - 10))
+
+--/ JSON string escaping. Every character below U+0020 must be escaped (RFC 8259);
+--/ the named short forms are kept, the rest become \u00XX.
+export
 jesc : String -> String
 jesc s = pack (concatMap esc (unpack s))
   where
@@ -189,7 +195,9 @@ jesc s = pack (concatMap esc (unpack s))
     esc '\n' = ['\\', 'n']
     esc '\r' = ['\\', 'r']
     esc '\t' = ['\\', 't']
-    esc c    = [c]
+    esc c    = if ord c < 32
+                 then ['\\', 'u', '0', '0', hexDigit (ord c `div` 16), hexDigit (ord c `mod` 16)]
+                 else [c]
 
 jstr : String -> String
 jstr s = "\"" ++ jesc s ++ "\""

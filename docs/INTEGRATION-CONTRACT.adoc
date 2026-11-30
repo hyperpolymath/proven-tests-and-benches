@@ -207,11 +207,12 @@ validator, are not counted in `total`/`passed`/`covered_cells`.
 
 | `summary.covered_cells`
 | Must equal the number of distinct `(category, aspect)` cells among entries
-  whose `result.outcome` is `passed`. Computed by the validator; a mismatch is
+  whose `result.outcome` is `passed` and whose `fixture_obligation` is not `FixtureDebt`. Computed by the validator; a mismatch is
   a rejection. See <<coverage>>.
 
 | `summary.passed / failed / errors / skipped`
-| Must equal the counts of entries with those outcomes.
+| Must equal the counts of non-debt entries (`fixture_obligation` other than
+  `FixtureDebt`) with those outcomes.
 
 | `summary.total`
 | The number of entries **minus** `FixtureDebt` entries. Debt-marked tests are
@@ -253,7 +254,8 @@ coveredFrom [(co, m, Passed)]     = [co] -- coveredFromIncludesPass
 
 The contract restates the same rule for submitted documents: a `#` in a coverage
 grid, or a non-zero `summary.covered_cells`, is legitimate **iff** some entry
-with `result.outcome = "passed"` carries that `(category, aspect)` coordinate.
+with `result.outcome = "passed"` and a `fixture_obligation` other than `FixtureDebt`
+carries that `(category, aspect)` coordinate.
 Failed, errored, skipped and absent runs contribute nothing. A report that
 claims more than it ran is rejected by the validator, not waved through.
 
