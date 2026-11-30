@@ -33,7 +33,7 @@ Report members: `schema` (`proven/test-report/v2`), `category`, `lang`, `execute
 |`contract` |`c` (and `all`) |exit 2
 |===
 
-Every other category id — including `regression`, `e2e`, `reflexive` and `drift` —
+Every other category id — including `regression`, `e2e`, `reflexive` and `coupling` —
 exits 2. They are NOT implemented: PTB's regression/CDF/REF/E2E kit libraries are in
 draft PR #128, which merged into #121's branch and is not on `main`.
 
