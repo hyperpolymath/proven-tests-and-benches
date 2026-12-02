@@ -144,6 +144,10 @@ jobs:
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh scripts/test/*.sh
 
+      # v2 stays 17 x 14 (immutable); v3 is v2 plus category 18 "Coupling", no renumbering.
+      - name: Check the taxonomy version files
+        run: bash scripts/test/taxonomy-versions.test.sh
+
       # Workflows carry symbolic version refs (this account startup-refuses
       # bare-SHA uses:), so runtime immutability rests on this step: verify the
       # tags still resolve to the SHAs recorded in actions.lock. A re-pointed
