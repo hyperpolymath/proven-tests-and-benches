@@ -39,7 +39,7 @@ looking better than it is.
 │   ├── Cells.idr               # The 40 lattice cells + 1 self-classification
 │   ├── Zigzag.idr              # The 3570-coordinate lattice
 │   ├── Runners.idr             # Suite execution
-│   ├── Report.idr              # JSON run report, schema_version 1
+│   ├── Report.idr              # JSON run report, schema_version 2
 │   └── TypeSafe/               # 9 category-specific property modules
 ├── tests/TypeSafeTests/        # The 52-assertion type-safe suite (separate package)
 ├── benchmarks/                 # Timing harness (monotonic clock, DCE-defeated)
@@ -102,7 +102,7 @@ from source.
                               Report.idr
                                    │
                                    ↓
-                   JSON run report (schema_version 1)
+                   JSON run report (schema_version 2)
                                    │
                                    ↓
                     panic-attack `aggregate`  ← PARTIAL (see below)

@@ -203,20 +203,11 @@ check_report_facts() {
     return
   fi
   local total passed
-  total=$(python3 - "$REPORT" <<'PY'
-import json,sys
-d=json.load(open(sys.argv[1]))
-rs=d.get("results") or d.get("entries") or []
-print(len(rs))
-PY
-  )
-  passed=$(python3 - "$REPORT" <<'PY'
-import json,sys
-d=json.load(open(sys.argv[1]))
-rs=d.get("results") or d.get("entries") or []
-print(sum(1 for r in rs if (r.get("result") or r.get("status") or "").lower().startswith("pass")))
-PY
-  )
+  # v2 entries carry result.outcome; the legacy v1 shape carried a bare string.
+  total=$(jq -r '(.results // .entries // []) | length' "$REPORT")
+  passed=$(jq -r '[(.results // .entries // [])[]
+      | (.result.outcome? // .result // .status // "") | tostring | ascii_downcase
+      | select(startswith("pass"))] | length' "$REPORT")
   if [ -z "$total" ] || [ "$total" -eq 0 ]; then
     dead "run report parsed to zero entries — cannot verify suite counts"
     return
@@ -224,15 +215,14 @@ PY
   say "computed: framework suite = ${passed}/${total} (run report)"
   grep -q "framework-suite = \"${passed}/${total} passing\"" .machine_readable/descriptiles/STATE.a2ml \
     || bad "STATE.a2ml framework-suite != ${passed}/${total}"
-  # Coverage counts, from the same report's summary (runReportJSON writes them).
   local covered
-  covered=$(python3 - "$REPORT" <<'PY2'
-import json,sys
-d=json.load(open(sys.argv[1]))
-v=(d.get("summary") or {}).get("covered_cells")
-print(v if v is not None else "")
-PY2
-  )
+  # Coverage: distinct category x aspect cells of entries that ran and passed.
+  # This is the documented "cells covered" fact. It deliberately counts
+  # FixtureDebt (legacy) entries too, so it is NOT the validator's evidence-grade
+  # `summary.covered_cells` (which excludes debt-marked entries).
+  covered=$(jq -r '[(.entries // [])[]
+      | select((.result.outcome? // .result // "") == "passed")
+      | [.category, .aspect]] | unique | length' "$REPORT")
   if [ -n "$covered" ]; then
     say "computed: covered cat-aspect cells = ${covered} (run report)"
     grep -q "cat-aspect-cells-covered = ${covered}" .machine_readable/descriptiles/STATE.a2ml \

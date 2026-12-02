@@ -165,83 +165,171 @@ printReport (MkSuiteReport name tests start end totalCount p f e s) = do
   putStrLn "=== END REPORT ==="
 
 -- =============================================================================
--- MACHINE-READABLE RUN REPORT (schema_version 1)
+-- MACHINE-READABLE RUN REPORT (schema_version 2)
 -- =============================================================================
--- A stable JSON document describing a run: per-test provenance (with proof
--- ladders for Actually-Proven tests) plus a coverage summary. This is the
--- estate-interop surface — panic-attack's `aggregate` folds the cited proof
--- ladder files in (see docs/INTEROP-PANIC-ATTACK.adoc). Hand-rolled encoder;
--- our string values are known-safe (identifiers, digits, file paths).
+-- A stable JSON document describing a run: per-test coordinates, provenance
+-- (with proof ladders for Actually-Proven tests), fixture position and result,
+-- plus a summary DERIVED from those entries by the same doctrine the downstream
+-- validator (`proven-evidence`, integrations/contract/proven-tests) enforces:
+--   * FixtureDebt entries are not tests in any ledger — they count toward the
+--     provenance tallies only, never toward total/passed/failed/covered cells;
+--   * a cell is covered only by a non-debt entry that ran and passed.
+-- The framework's own report must be acceptable to that validator: see
+-- scripts/test/report-v2-contract.test.sh. Entries are `PlacedTest`s, whose
+-- category and aspect are non-optional, so a null coordinate (the schema-v1
+-- shape that the v2 validator rejects) cannot be written.
+-- Hand-rolled encoder; free-text values are escaped (jesc).
+
+hexDigit : Int -> Char
+hexDigit n = if n < 10 then chr (ord '0' + n) else chr (ord 'a' + (n - 10))
+
+--/ JSON string escaping. Every character below U+0020 must be escaped (RFC 8259);
+--/ the named short forms are kept, the rest become \u00XX.
+export
+jesc : String -> String
+jesc s = pack (concatMap esc (unpack s))
+  where
+    esc : Char -> List Char
+    esc '"'  = ['\\', '"']
+    esc '\\' = ['\\', '\\']
+    esc '\n' = ['\\', 'n']
+    esc '\r' = ['\\', 'r']
+    esc '\t' = ['\\', 't']
+    esc c    = if ord c < 32
+                 then ['\\', 'u', '0', '0', hexDigit (ord c `div` 16), hexDigit (ord c `mod` 16)]
+                 else [c]
 
 jstr : String -> String
-jstr s = "\"" ++ s ++ "\""
+jstr s = "\"" ++ jesc s ++ "\""
 
-jmaybeCat : Maybe TestCategory -> String
-jmaybeCat Nothing  = "null"
-jmaybeCat (Just c) = jstr (show c)
+jnat : Nat -> String
+jnat = show
 
-jmaybeAsp : Maybe TestAspect -> String
-jmaybeAsp Nothing  = "null"
-jmaybeAsp (Just a) = jstr (show a)
+jobj : List (String, String) -> String
+jobj kvs = "{" ++ concat (intersperse "," (map (\(k, v) => jstr k ++ ":" ++ v) kvs)) ++ "}"
+
+jarr : List String -> String
+jarr xs = "[" ++ concat (intersperse "," xs) ++ "]"
 
 --/ The proof ladder behind a provenance (empty unless Actually-Proven).
 ladderOf : Provenance -> List ProofStep
 ladderOf (PActuallyProven ev) = map step (forget (proof_ladder ev))
 ladderOf _                    = []
 
+--/ A ladder rung in the v2 shape: `statement` (required) and `theorem`.
 proofStepJSON : ProofStep -> String
-proofStepJSON (MkProofStep desc file _ thm) =
-  "{" ++ jstr "description" ++ ":" ++ jstr desc
-      ++ "," ++ jstr "proof_file" ++ ":" ++ (maybe "null" jstr file)
-      ++ "," ++ jstr "theorem" ++ ":" ++ (maybe "null" jstr thm)
-      ++ "}"
+proofStepJSON (MkProofStep desc file line thm) =
+  jobj [ ("statement", jstr desc)
+       , ("theorem", maybe "null" jstr thm)
+       , ("proof_file", maybe "null" jstr file)
+       , ("line", maybe "null" jnat line) ]
+
+--/ The v2 provenance tier name (no hyphens).
+tierName : ProvenStatus -> String
+tierName ActuallyProven       = "ActuallyProven"
+tierName ProvisionallyProven  = "ProvisionallyProven"
+tierName Unproven             = "Unproven"
+
+certJSON : TypeSafetyCertificate -> String
+certJSON c = jobj [ ("kategoria_level", jnat (kategoria_level c))
+                  , ("type_system", jstr (type_system c))
+                  , ("verified_by", jstr (verified_by c)) ]
+
+--/ Evidence object (or null). Provisionally-Proven must carry both safety
+--/ claims; Actually-Proven carries its ladder separately; Unproven has none.
+evidenceJSON : Provenance -> String
+evidenceJSON (PProvisionallyProven ev) =
+  jobj [ ("framework_safety", jobj [ ("framework_name", jstr (framework_name (framework_safety ev)))
+                                   , ("type_safety", certJSON (type_safety (framework_safety ev))) ])
+       , ("test_safety", certJSON (test_safety ev)) ]
+evidenceJSON _ = "null"
+
+sourceJSON : FixtureSource -> String
+sourceJSON (OnDisk p)             = jobj [("on_disk", jstr p)]
+sourceJSON (RuntimeConstructed h) = jobj [("runtime_constructed", jstr h)]
+
+--/ (obligation tag, extra members) for a fixture obligation.
+fixtureMembers : FixtureObligation -> List (String, String)
+fixtureMembers (Fixtures (MkFixturePair (MkSilenceFixture ss sd) (MkFiringFixture fs fd))) =
+  [ ("fixture_obligation", jstr "Fixtures")
+  , ("fixtures", jobj [ ("silence", jobj [("source", sourceJSON ss), ("description", jstr sd)])
+                      , ("firing",  jobj [("source", sourceJSON fs), ("defect_class", jstr fd)]) ]) ]
+fixtureMembers (CannotFailByDesign r) =
+  [ ("fixture_obligation", jstr "CannotFailByDesign"), ("cannot_fail_reason", jstr r) ]
+fixtureMembers (FixtureDebt d) =
+  [ ("fixture_obligation", jstr "FixtureDebt"), ("fixture_debt_ref", jstr d) ]
+
+isDebt : PlacedTest -> Bool
+isDebt p = case fixtures (placed_meta p) of
+  FixtureDebt _ => True
+  _             => False
 
 resultJSON : TestResult -> String
-resultJSON Passed        = jstr "passed"
-resultJSON (Failed m)    = "{" ++ jstr "failed"  ++ ":" ++ jstr m ++ "}"
-resultJSON (Error m)     = "{" ++ jstr "error"   ++ ":" ++ jstr m ++ "}"
-resultJSON (Skipped m)   = "{" ++ jstr "skipped" ++ ":" ++ jstr m ++ "}"
+resultJSON Passed      = jobj [("outcome", jstr "passed")]
+resultJSON (Failed m)  = jobj [("outcome", jstr "failed"),  ("message", jstr m)]
+resultJSON (Error m)   = jobj [("outcome", jstr "error"),   ("message", jstr m)]
+resultJSON (Skipped m) = jobj [("outcome", jstr "skipped"), ("message", jstr m)]
 
---/ One test entry: id, coordinate axes, provenance tier + ladder, result.
-entryJSON : (TestMetadata, TestResult) -> String
-entryJSON (m, r) =
-  let ladder = ladderOf (provenance m)
-  in "{" ++ jstr "test_id" ++ ":" ++ jstr (show (test_id m))
-        ++ "," ++ jstr "category" ++ ":" ++ jmaybeCat (category m)
-        ++ "," ++ jstr "aspect" ++ ":" ++ jmaybeAsp (aspect m)
-        ++ "," ++ jstr "provenance" ++ ":" ++ jstr (show (getProvenStatus m))
-        ++ "," ++ jstr "proof_ladder" ++ ":["
-             ++ concat (intersperse "," (map proofStepJSON ladder)) ++ "]"
-        ++ "," ++ jstr "result" ++ ":" ++ resultJSON r
-        ++ "}"
+--/ One test entry (schema v2): identity object, REQUIRED coordinates, tier,
+--/ ladder, evidence, result and fixture position.
+entryJSON : (PlacedTest, TestResult) -> String
+entryJSON (MkPlaced m c a, r) =
+  let tid = test_id m in
+  jobj ([ ("test_id", jobj [ ("module_path", jstr (module_path tid))
+                           , ("test_name", jstr (test_name tid))
+                           , ("line_number", jnat (line_number tid)) ])
+        , ("category", jstr (show c))
+        , ("aspect", jstr (show a))
+        , ("typesafe_category", maybe "null" (jstr . show) (typesafe_cat m))
+        , ("provenance", jstr (tierName (getProvenStatus m)))
+        , ("evidence", evidenceJSON (provenance m))
+        , ("proof_ladder", jarr (map proofStepJSON (ladderOf (provenance m))))
+        , ("result", resultJSON r) ]
+        ++ fixtureMembers (fixtures m))
 
-entryPassed : (TestMetadata, TestResult) -> Bool
+entryPassed : (PlacedTest, TestResult) -> Bool
 entryPassed (_, Passed) = True
 entryPassed _           = False
 
-toReport : (TestMetadata, TestResult) -> TestReport
-toReport (m, r) = MkTestReport m r "" Nothing
+isFailed : (PlacedTest, TestResult) -> Bool
+isFailed (_, Failed _) = True
+isFailed _             = False
 
---/ The full run report. Takes the run entries and the coverage triple
---/ (covered category x aspect cells, total such cells, full-lattice covered).
+isErrored : (PlacedTest, TestResult) -> Bool
+isErrored (_, Error _) = True
+isErrored _            = False
+
+isSkipped : (PlacedTest, TestResult) -> Bool
+isSkipped (_, Skipped _) = True
+isSkipped _              = False
+
+tierIs : ProvenStatus -> (PlacedTest, TestResult) -> Bool
+tierIs s (p, _) = getProvenStatus (placed_meta p) == s
+
+--/ The distinct (category, aspect) cells covered by non-debt entries that passed.
+coveredCellList : List (PlacedTest, TestResult) -> List (TestCategory, TestAspect)
+coveredCellList es =
+  nub [ (placed_category p, placed_aspect p) | (p, r) <- es, not (isDebt p), entryPassed (p, r) ]
+
+--/ The full run report (schema_version 2). Takes the run entries and the total
+--/ number of category x aspect cells (the lattice denominator).
 public export
-runReportJSON : List (TestMetadata, TestResult) -> (Nat, Nat, Nat) -> String
-runReportJSON entries (coveredCells, totalCells, latticeCovered) =
-  "{" ++ jstr "schema_version" ++ ":1"
-      ++ "," ++ jstr "suite" ++ ":" ++ jstr "proven-tests"
-      ++ "," ++ jstr "summary" ++ ":{"
-           ++ jstr "passed" ++ ":" ++ show (length (filter entryPassed entries))
-           ++ "," ++ jstr "total" ++ ":" ++ show (length entries)
-           ++ "," ++ jstr "actually_proven" ++ ":" ++ show (actually_proven cs)
-           ++ "," ++ jstr "provisionally_proven" ++ ":" ++ show (provisionally_proven cs)
-           ++ "," ++ jstr "unproven" ++ ":" ++ show (unproven cs)
-           ++ "," ++ jstr "covered_cells" ++ ":" ++ show coveredCells
-           ++ "," ++ jstr "cat_aspect_cells" ++ ":" ++ show totalCells
-           ++ "," ++ jstr "lattice_covered" ++ ":" ++ show latticeCovered
-           ++ "}"
-      ++ "," ++ jstr "entries" ++ ":["
-           ++ concat (intersperse "," (map entryJSON entries)) ++ "]"
-      ++ "}\n"
-  where
-    cs : ClassificationSummary
-    cs = generateClassificationSummary (map toReport entries)
+runReportJSON : List (PlacedTest, TestResult) -> Nat -> String
+runReportJSON entries totalCells =
+  let real    = filter (\e => not (isDebt (fst e))) entries
+      covered = length (coveredCellList entries)
+  in jobj [ ("schema_version", "2")
+          , ("suite", jstr "proven-tests")
+          , ("summary", jobj
+              [ ("passed", jnat (length (filter entryPassed real)))
+              , ("failed", jnat (length (filter isFailed real)))
+              , ("errors", jnat (length (filter isErrored real)))
+              , ("skipped", jnat (length (filter isSkipped real)))
+              , ("total", jnat (length real))
+              , ("actually_proven", jnat (length (filter (tierIs ActuallyProven) entries)))
+              , ("provisionally_proven", jnat (length (filter (tierIs ProvisionallyProven) entries)))
+              , ("unproven", jnat (length (filter (tierIs Unproven) entries)))
+              , ("covered_cells", jnat covered)
+              , ("cat_aspect_cells", jnat totalCells)
+              , ("lattice_covered", jnat covered) ])
+          , ("entries", jarr (map entryJSON entries)) ] ++ "\n"
