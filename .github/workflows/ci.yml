@@ -144,10 +144,14 @@ jobs:
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh scripts/test/*.sh
 
-      # A skipped gate step must exit 2 (NOT PERFORMED), never 0; delegation is
-      # explicit and named. Fires the guard in isolation, no Idris2 build needed.
-      - name: Self-test the not-performed guard
-        run: bash scripts/test/ci-build-not-performed.test.sh
+      # kit/run (layer-2 contract): unsupported category, unsupported language,
+      # zero checks and a missing compiler must exit 2 (never 0); a failing
+      # contract exits 1. Builds its C fixtures itself; cc and jq are on the runner.
+      - name: Self-test kit/run
+        run: bash scripts/test/kit-run.test.sh
+      # v2 stays 17 x 14 (immutable); v3 is v2 plus category 18 "Coupling", no renumbering.
+      - name: Check the taxonomy version files
+        run: bash scripts/test/taxonomy-versions.test.sh
 
       # Workflows carry symbolic version refs (this account startup-refuses
       # bare-SHA uses:), so runtime immutability rests on this step: verify the
@@ -256,6 +260,13 @@ jobs:
       # counts, coverage counts) checked against the report the run just wrote.
       - name: Check run-report facts against documented claims
         run: bash scripts/check-doc-facts.sh report build/report/proven-tests-report.json
+
+      # The framework's OWN report must be accepted by the downstream validator
+      # (proven-evidence emit), and the planted negatives (schema v1, null
+      # coordinate, inflated summary) must still be refused. Exits 2 (not 0) if
+      # no check could be performed.
+      - name: Test the run report against the downstream validator
+        run: bash scripts/test/report-v2-contract.test.sh
 
       # Benchmark history: every run's JSON is retained as an artifact, BEFORE
       # the regression gate below runs, so a red gate still leaves its evidence.
