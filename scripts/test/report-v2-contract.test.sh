@@ -15,7 +15,7 @@
 #   1  emit on the framework's real report        -> exit 0 "emitted"
 #   2  check the derived summary                  -> exit 0 "matches"
 #   3  NEGATIVE: the same report relabelled v1    -> exit non-zero, names schema_version
-#   4  NEGATIVE: one entry with a null category   -> exit non-zero, "invalid type: null"
+#   4  NEGATIVE: one entry with a null category   -> exit non-zero, "entries[0].category null is not a schema-v2 category"
 #   5  NEGATIVE: tampered summary                 -> exit non-zero (check refuses it)
 #   6  counts did not drop: >= 41 entries, all 41+ passed, tiers add up
 #   7  the JSON encoder escapes control characters below U+0020 (needs idris2 + the installed package)
@@ -44,18 +44,16 @@ trap 'rm -rf "$WORK"' EXIT
 passed=0
 failed=0
 
-# expect LABEL WANT_RC_KIND WANT_RE CMD...   (WANT_RC_KIND: zero | nonzero)
+# expect LABEL WANT_RC WANT_RE CMD...
 expect() {
-  local label="$1" kind="$2" want_re="$3" out rc ok=0
+  local label="$1" want_rc="$2" want_re="$3" out rc
   shift 3
   if out="$("$@" 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "$kind" = zero ] && [ "$rc" -eq 0 ]; then ok=1; fi
-  if [ "$kind" = nonzero ] && [ "$rc" -ne 0 ]; then ok=1; fi
-  if [ "$ok" -eq 1 ] && grep -qE -- "$want_re" <<<"$out"; then
+  if [[ "$rc" == "$want_rc" ]] && grep -qE -- "$want_re" <<<"$out"; then
     echo "  PASS  $label (exit $rc)"
     passed=$((passed + 1))
   else
-    echo "  FAIL  $label: wanted $kind exit matching /$want_re/, got exit $rc:"
+    echo "  FAIL  $label: wanted exit $want_rc matching /$want_re/, got exit $rc:"
     sed 's/^/        | /' <<<"$out"
     failed=$((failed + 1))
   fi
@@ -64,24 +62,24 @@ expect() {
 echo "report-v2-contract: $REPORT"
 
 # 1 + 2: the framework's real report is accepted, and its summary re-derives.
-expect "1 emit accepts the framework's own report" zero "emitted" \
+expect "1 emit accepts the framework's own report" 0 "emitted" \
   "$EVIDENCE" emit "$REPORT" "$WORK/summary.json"
-expect "2 check agrees with the derived summary" zero "matches the entries" \
+expect "2 check agrees with the derived summary" 0 "matches the entries" \
   "$EVIDENCE" check "$REPORT" "$WORK/summary.json"
 
 # 3: negative control — schema v1 must still be refused.
 jq '.schema_version = 1' "$REPORT" > "$WORK/v1.json"
-expect "3 a schema_version 1 report is refused" nonzero "schema_version" \
+expect "3 a schema_version 1 report is refused" 1 "schema_version" \
   "$EVIDENCE" emit "$WORK/v1.json" "$WORK/v1-out.json"
 
 # 4: negative control — the exact v1 defect (null coordinate) is refused.
 jq '.entries[0].category = null' "$REPORT" > "$WORK/nullcat.json"
-expect "4 a null category is refused" nonzero "invalid type: null" \
+expect "4 a null category is refused" 1 'entries\[0\]\.category null is not a schema-v2 category' \
   "$EVIDENCE" emit "$WORK/nullcat.json" "$WORK/nullcat-out.json"
 
 # 5: negative control — a summary that claims more than the entries ran.
 jq '.passed += 1000' "$WORK/summary.json" > "$WORK/inflated.json"
-expect "5 an inflated summary is refused by check" nonzero "disagree|does not match|but " \
+expect "5 an inflated summary is refused by check" 1 "disagree|does not match|but " \
   "$EVIDENCE" check "$REPORT" "$WORK/inflated.json"
 
 # 6: counts did not drop (41 entries / 41 passed measured on main c9926c5).

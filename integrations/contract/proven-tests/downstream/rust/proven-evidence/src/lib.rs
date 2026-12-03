@@ -292,11 +292,11 @@ pub fn validate_with_cells(doc: &Value) -> Result<(Vec<String>, i64), String> {
         }
         let taxonomy = taxonomy_v2();
         if !taxonomy.categories.iter().any(|c| c == &entry.category) {
-            v.push(format!("{where_}.category {:?} is not a schema-v2 category", entry.category));
+            v.push(format!("{where_}.category {} is not a schema-v2 category", e["category"]));
             continue;
         }
         if !taxonomy.aspects.iter().any(|a| a == &entry.aspect) {
-            v.push(format!("{where_}.aspect {:?} is not a schema-v2 aspect", entry.aspect));
+            v.push(format!("{where_}.aspect {} is not a schema-v2 aspect", e["aspect"]));
             continue;
         }
 
