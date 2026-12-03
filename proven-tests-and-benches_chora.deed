@@ -1,0 +1,16 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: 2026 Hyperpolymath contributors
+(repo-deed
+  :schema-version "1.0.0"
+  :canonical-name "proven-tests-and-benches"
+  :repo-uuid #u8"gv-clade-index:github.com/hyperpolymath/proven-tests-and-benches"
+  :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
+  (egress
+    :policy "standards ADR-009"
+    (job
+      :workflow ".github/workflows/push-email-notify.yml"
+      :job "notify"
+      :secrets ("SMTP_HOST" "SMTP_PORT" "SMTP_USER" "SMTP_PASS")
+      :endpoints ("github.com:443" "release-assets.githubusercontent.com:443" "secret:SMTP_HOST")
+      :enforcement harden-runner-block
+      :reason "When enabled, the notification job submits mail to the configured SMTP service.")))
