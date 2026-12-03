@@ -2,11 +2,11 @@
 //
 // Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
 //
-// Rust implementation of the downstream Proven-Tests integration contract.
+// Rust twin of the downstream Proven-Tests integration contract.
 //
 // It reads and validates the SAME schema_version-2 run report that
-// src/contract.rs validates (and that
-// src/emit.rs writes), so the
+// integrations/contract check-contract (src/bin/check_contract.rs) validates (and that
+// emit-report (src/bin/emit_report.rs) writes), so the
 // contract's four rules hold in two independent implementations:
 //
 //   * every entry carries a test id, a provenance, a result outcome and a
@@ -24,14 +24,16 @@
 // contribute to the tier tally, because the report states what the test's
 // intended tier IS even while it is not counted as a test.
 
-pub mod contract;
 pub mod emit;
 pub mod execution_truth;
+pub mod gate;
 pub mod parser_contract;
+pub mod runner;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 pub const TIERS: [&str; 3] = ["ActuallyProven", "ProvisionallyProven", "Unproven"];
 pub const OUTCOMES: [&str; 4] = ["passed", "failed", "error", "skipped"];
@@ -40,8 +42,39 @@ pub const FIXTURE_OBLIGATIONS: [&str; 3] = ["Fixtures", "CannotFailByDesign", "F
 /// integrations/contract/contract-version.json.
 pub const LATTICE_CELLS: i64 = 238;
 
+/// Schema v2 remains pinned to the historic 17 x 14 lattice.  This file is
+/// shared with the legacy checker and emitter, not sourced from moving main.
+#[derive(Debug, Deserialize)]
+struct TaxonomyV2 {
+    schema_version: i64,
+    categories: Vec<String>,
+    aspects: Vec<String>,
+}
+
+fn taxonomy_v2() -> &'static TaxonomyV2 {
+    static TAXONOMY: OnceLock<TaxonomyV2> = OnceLock::new();
+    TAXONOMY.get_or_init(|| {
+        let axes: TaxonomyV2 =
+            serde_json::from_str(include_str!("../../../../taxonomy-v2.json"))
+                .expect("version-pinned schema-v2 taxonomy must parse");
+        assert_eq!(axes.schema_version, 2, "taxonomy contract version drift");
+        assert_eq!(axes.categories.len(), 17, "v2 has exactly 17 categories");
+        assert_eq!(axes.aspects.len(), 14, "v2 has exactly 14 aspects");
+        assert_eq!(axes.categories.len() * axes.aspects.len(), LATTICE_CELLS as usize);
+        assert_eq!(axes.categories.iter().collect::<BTreeSet<_>>().len(), 17);
+        assert_eq!(axes.aspects.iter().collect::<BTreeSet<_>>().len(), 14);
+        axes
+    })
+}
+
+fn valid_v2_cell(category: &str, aspect: &str) -> bool {
+    let taxonomy = taxonomy_v2();
+    taxonomy.categories.iter().any(|c| c == category)
+        && taxonomy.aspects.iter().any(|a| a == aspect)
+}
+
 /// Python truthiness for JSON values, used by the normative checker.
-fn is_truthy(value: &Value) -> bool {
+pub(crate) fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(value) => *value,
@@ -87,14 +120,16 @@ pub struct TestResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub test_id: TestId,
+    #[serde(default, deserialize_with = "null_as_default")]
     pub category: String,
+    #[serde(default, deserialize_with = "null_as_default")]
     pub aspect: String,
     #[serde(default)]
     pub typesafe_category: Option<String>,
     pub provenance: String,
     #[serde(default)]
     pub evidence: Value,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub proof_ladder: Vec<Rung>,
     pub result: TestResult,
     pub fixture_obligation: String,
@@ -106,10 +141,24 @@ pub struct Entry {
     pub fixture_debt_ref: Option<String>,
 }
 
+/// A JSON null (as the normative checker accepts) reads as the type's default.
+fn null_as_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
 impl Entry {
-    /// The (category, aspect) cell this entry maps onto.
-    pub fn cell(&self) -> (String, String) {
-        (self.category.clone(), self.aspect.clone())
+    /// The (category, aspect) cell this entry maps onto, or None when either
+    /// value is empty: such an entry covers no cell.
+    pub fn cell(&self) -> Option<(String, String)> {
+        if self.category.is_empty() || self.aspect.is_empty() {
+            None
+        } else {
+            Some((self.category.clone(), self.aspect.clone()))
+        }
     }
 }
 
@@ -159,15 +208,20 @@ pub fn parse(doc: &Value) -> Result<Report, String> {
 ///
 /// Returns detected violations, including malformed entries and an absent
 /// summary. Coverage counts distinct cells from passed, non-debt entries,
-/// including cells with empty coordinates. This checks `covered_cells`, outcome
-/// counts, `total` and tier tallies. The eleven recognised summary counters
-/// must be non-negative integers representable as `i64`; `lattice_covered` and
-/// `cat_aspect_cells` are not independently recomputed. Passing these checks
+/// only if coordinates are recognised schema-v2 axes. This checks `covered_cells`,
+/// both lattice counters, outcome counts, `total` and tier tallies. The eleven
+/// recognised summary counters must be non-negative integers representable as
+/// `i64`. Passing these checks
 /// does not authenticate proof citations or execution.
 ///
 /// # Errors
 /// Returns Err if the report is not an object or has no `entries` array.
 pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
+    validate_with_cells(doc).map(|(v, _)| v)
+}
+
+/// Like [`validate`], also returning the cell count derived from the entries.
+pub fn validate_with_cells(doc: &Value) -> Result<(Vec<String>, i64), String> {
     let mut v: Vec<String> = Vec::new();
     if !doc.is_object() {
         return Err("report is not a JSON object".to_string());
@@ -181,6 +235,7 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
         .ok_or_else(|| "report has no 'entries' array".to_string())?;
 
     let mut passed_cells: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut seen_test_ids: BTreeSet<(String, String, Option<i64>)> = BTreeSet::new();
     let mut tier_counts = [0i64; 3];
     let mut passed = 0i64;
     let mut failed = 0i64;
@@ -190,6 +245,22 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
 
     for (i, e) in entries.iter().enumerate() {
         let where_ = format!("entries[{i}]");
+        // A wrong non-null type here means no check could be performed (exit 2),
+        // matching the normative checker's ContractError.
+        if let Some(obj) = e.as_object() {
+            for (field, want, ok) in [
+                ("evidence", "dict", Value::is_object as fn(&Value) -> bool),
+                ("proof_ladder", "list", Value::is_array),
+                ("category", "str", Value::is_string),
+                ("aspect", "str", Value::is_string),
+            ] {
+                if let Some(val) = obj.get(field) {
+                    if !val.is_null() && !ok(val) {
+                        return Err(format!("{where_}.{field} must be {want} or null"));
+                    }
+                }
+            }
+        }
         let entry: Entry = match serde_json::from_value(e.clone()) {
             Ok(entry) => entry,
             Err(err) => {
@@ -202,6 +273,30 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
         // Do not let malformed evidence count towards a derived summary.
         if !entry.evidence.is_null() && !entry.evidence.is_object() {
             v.push(format!("{where_}.evidence must be an object or null"));
+            continue;
+        }
+
+        // A fabricated label, a current-v3-only label, or duplicate identity
+        // is never a schema-v2 test and cannot mint a covered cell.
+        if entry.test_id.module_path.trim().is_empty()
+            || entry.test_id.test_name.trim().is_empty()
+        {
+            v.push(format!("{where_}.test_id must have a module_path and test_name"));
+            continue;
+        }
+        let id = (entry.test_id.module_path.clone(), entry.test_id.test_name.clone(),
+            entry.test_id.line_number);
+        if !seen_test_ids.insert(id) {
+            v.push(format!("{where_}.test_id duplicates an earlier entry"));
+            continue;
+        }
+        let taxonomy = taxonomy_v2();
+        if !taxonomy.categories.iter().any(|c| c == &entry.category) {
+            v.push(format!("{where_}.category {:?} is not a schema-v2 category", entry.category));
+            continue;
+        }
+        if !taxonomy.aspects.iter().any(|a| a == &entry.aspect) {
+            v.push(format!("{where_}.aspect {:?} is not a schema-v2 aspect", entry.aspect));
             continue;
         }
 
@@ -284,7 +379,9 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
         match outcome {
             "passed" => {
                 passed += 1;
-                passed_cells.insert(entry.cell());
+                if let Some(c) = entry.cell() {
+                    passed_cells.insert(c);
+                }
             }
             "failed" => failed += 1,
             "error" => errored += 1,
@@ -296,10 +393,16 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
         Some(s) if s.is_object() => s,
         _ => {
             v.push("report has no summary object".to_string());
-            return Ok(v);
+            return Ok((v, passed_cells.len() as i64));
         }
     };
     let get = |key: &str| summary.get(key).and_then(Value::as_i64);
+    let shown = |key: &str| match summary.get(key) {
+        None | Some(Value::Null) => "None".to_string(),
+        Some(Value::Bool(b)) => (if *b { "True" } else { "False" }).to_string(),
+        Some(Value::String(s)) => format!("'{s}'"),
+        Some(other) => other.to_string(),
+    };
 
     for key in ["covered_cells", "passed", "failed", "errors", "skipped",
                 "total", "lattice_covered", "cat_aspect_cells", "actually_proven",
@@ -310,47 +413,58 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
     }
 
     let derived = passed_cells.len() as i64;
+    if get("cat_aspect_cells") != Some(LATTICE_CELLS) {
+        v.push(format!("summary.cat_aspect_cells must be {LATTICE_CELLS} for schema-v2, got {:?}",
+            get("cat_aspect_cells")));
+    }
     if get("covered_cells") != Some(derived) {
         v.push(format!(
-            "summary.covered_cells={:?} but only {derived} (category x aspect) cell(s) are \
+            "summary.covered_cells={} but only {derived} (category x aspect) cell(s) are \
              backed by an entry that ran and passed",
-            get("covered_cells")
+            shown("covered_cells")
         ));
     }
     if get("passed") != Some(passed) {
         v.push(format!(
-            "summary.passed={:?} but {passed} passed",
-            get("passed")
+            "summary.passed={} but {passed} passed",
+            shown("passed")
         ));
     }
     if get("failed") != Some(failed) {
-        v.push(format!("summary.failed={:?} but {failed} failed", get("failed")));
+        v.push(format!("summary.failed={} but {failed} failed", shown("failed")));
     }
     if get("errors") != Some(errored) {
-        v.push(format!("summary.errors={:?} but {errored} errored", get("errors")));
+        v.push(format!("summary.errors={} but {errored} errored", shown("errors")));
     }
     if get("skipped") != Some(skipped) {
-        v.push(format!("summary.skipped={:?} but {skipped} skipped", get("skipped")));
+        v.push(format!("summary.skipped={} but {skipped} skipped", shown("skipped")));
     }
     if get("total") != Some(entries.len() as i64 - debt) {
         v.push(format!(
-            "summary.total={:?} but {} non-debt entries (debt-marked entries are not counted)",
-            get("total"),
+            "summary.total={} but {} non-debt entries (debt-marked entries are not counted)",
+            shown("total"),
             entries.len() as i64 - debt
         ));
     }
     for (pos, tier) in TIERS.iter().enumerate() {
         if get(summary_key(tier)) != Some(tier_counts[pos]) {
             v.push(format!(
-                "summary.{}={:?} but {}",
+                "summary.{}={} but {}",
                 summary_key(tier),
-                get(summary_key(tier)),
+                shown(summary_key(tier)),
                 tier_counts[pos]
             ));
         }
     }
 
-    Ok(v)
+    if get("lattice_covered") != Some(derived) {
+        v.push(format!(
+            "summary.lattice_covered={} but only {derived} cell(s) are backed by an entry that ran and passed",
+            shown("lattice_covered")
+        ));
+    }
+
+    Ok((v, derived))
 }
 
 /// Derive the summary from the entries alone. Nothing is read out of the
@@ -358,10 +472,10 @@ pub fn validate(doc: &Value) -> Result<Vec<String>, String> {
 /// (category, aspect) cells of the entries that ran and passed.
 ///
 /// `FixtureDebt` entries contribute only to recognised tier tallies. The
-/// `lattice_cells` value is copied to `cat_aspect_cells` without validation;
-/// an empty slice produces zero entry and coverage counts. Entries are not validated:
-/// unrecognised outcomes count as skipped and unrecognised tiers are not tallied.
-pub fn summarise(entries: &[Entry], lattice_cells: i64) -> Summary {
+/// The old lattice_cells parameter is retained for API compatibility but is
+/// NEVER trusted: schema-v2's denominator is always 238. An empty slice
+/// produces zero counts; invalid labels cannot contribute covered cells.
+pub fn summarise(entries: &[Entry], _lattice_cells: i64) -> Summary {
     let mut passed = 0i64;
     let mut failed = 0i64;
     let mut errored = 0i64;
@@ -381,7 +495,9 @@ pub fn summarise(entries: &[Entry], lattice_cells: i64) -> Summary {
         match e.result.outcome.as_str() {
             "passed" => {
                 passed += 1;
-                cells.insert(e.cell());
+                if valid_v2_cell(&e.category, &e.aspect) {
+                    cells.insert((e.category.clone(), e.aspect.clone()));
+                }
             }
             "failed" => failed += 1,
             "error" => errored += 1,
@@ -400,14 +516,14 @@ pub fn summarise(entries: &[Entry], lattice_cells: i64) -> Summary {
         provisionally_proven: tier_counts[1],
         unproven: tier_counts[2],
         covered_cells: covered,
-        cat_aspect_cells: lattice_cells,
+        cat_aspect_cells: LATTICE_CELLS,
         lattice_covered: covered,
     }
 }
 
 /// Recompute the summary and compare it against the submitted one. The summary
 /// is a derived view; if it disagrees with the entries, the report is malformed.
-/// The submitted `cat_aspect_cells` is reused, so the lattice size is not checked.
+/// The schema-v2 lattice denominator is independently pinned and checked.
 ///
 /// # Errors
 /// Returns Err describing the computed and submitted summaries if they differ.
@@ -415,7 +531,15 @@ pub fn assert_summary_matches(
     entries: &[Entry],
     submitted: &Summary,
 ) -> Result<(), String> {
-    let computed = summarise(entries, submitted.cat_aspect_cells);
+    if entries.iter().any(|e| !valid_v2_cell(&e.category, &e.aspect)) {
+        return Err("one or more entries have an unknown schema-v2 coordinate".to_string());
+    }
+    let mut ids = BTreeSet::new();
+    if entries.iter().any(|e| !ids.insert((&e.test_id.module_path, &e.test_id.test_name,
+                                               e.test_id.line_number))) {
+        return Err("duplicate test_id in schema-v2 report".to_string());
+    }
+    let computed = summarise(entries, LATTICE_CELLS);
     if computed != *submitted {
         return Err(format!(
             "summary does not match the entries: computed {computed:?}, submitted {submitted:?}"
@@ -448,7 +572,11 @@ mod test {
         })
     }
 
-    fn conforming(entries: Vec<Value>) -> Value {
+    fn conforming(mut entries: Vec<Value>) -> Value {
+        // Entries in independent test rows must have distinct test identities.
+        for (i, entry) in entries.iter_mut().enumerate() {
+            entry["test_id"]["test_name"] = json!(format!("t_{i}"));
+        }
         let parsed: Vec<Entry> = entries
             .iter()
             .map(|e| serde_json::from_value(e.clone()).unwrap())
@@ -470,9 +598,9 @@ mod test {
     #[test]
     fn passed_entries_contribute_their_cell_once() {
         let doc = conforming(vec![
-            entry("Unproven", "passed", "wiring", "boundary"),
-            entry("Unproven", "passed", "wiring", "boundary"),
-            entry("Unproven", "passed", "wiring", "typing"),
+            entry("Unproven", "passed", "Unit", "Functionality"),
+            entry("Unproven", "passed", "Unit", "Functionality"),
+            entry("Unproven", "passed", "Unit", "Security"),
         ]);
         assert!(validate(&doc).unwrap().is_empty());
         let s = summarise(&entries_of(&doc), LATTICE_CELLS);
@@ -484,7 +612,7 @@ mod test {
 
     #[test]
     fn failed_entries_contribute_nothing() {
-        let doc = conforming(vec![entry("Unproven", "failed", "wiring", "boundary")]);
+        let doc = conforming(vec![entry("Unproven", "failed", "Unit", "Functionality")]);
         assert!(validate(&doc).unwrap().is_empty());
         let s = summarise(&entries_of(&doc), LATTICE_CELLS);
         assert_eq!(s.passed, 0);
@@ -495,8 +623,8 @@ mod test {
     #[test]
     fn skipped_entries_contribute_nothing() {
         let doc = conforming(vec![
-            entry("Unproven", "passed", "wiring", "boundary"),
-            entry("Unproven", "skipped", "wiring", "typing"),
+            entry("Unproven", "passed", "Unit", "Functionality"),
+            entry("Unproven", "skipped", "Unit", "Security"),
         ]);
         assert!(validate(&doc).unwrap().is_empty());
         let s = summarise(&entries_of(&doc), LATTICE_CELLS);
@@ -506,11 +634,11 @@ mod test {
 
     #[test]
     fn actually_proven_needs_a_complete_ladder() {
-        let mut doc = conforming(vec![entry("ActuallyProven", "passed", "wiring", "boundary")]);
+        let mut doc = conforming(vec![entry("ActuallyProven", "passed", "Unit", "Functionality")]);
         let violations = validate(&doc).unwrap();
         assert!(violations.iter().any(|x| x.contains("empty proof ladder")));
         // A complete ladder makes it conformant.
-        let mut e = entry("ActuallyProven", "passed", "wiring", "boundary");
+        let mut e = entry("ActuallyProven", "passed", "Unit", "Functionality");
         e["proof_ladder"] = json!([{"statement": "boom", "theorem": "idris_proof"}]);
         doc = conforming(vec![e]);
         assert!(validate(&doc).unwrap().is_empty());
@@ -518,7 +646,7 @@ mod test {
 
     #[test]
     fn provisionally_proven_needs_both_certificates() {
-        let mut e = entry("ProvisionallyProven", "passed", "wiring", "boundary");
+        let mut e = entry("ProvisionallyProven", "passed", "Unit", "Functionality");
         assert!(validate(&conforming(vec![e.clone()]))
             .unwrap()
             .iter()
@@ -534,7 +662,7 @@ mod test {
 
     #[test]
     fn unknown_provenance_is_refused_not_defaulted() {
-        let doc = conforming(vec![entry("DefinitelyProven", "passed", "wiring", "boundary")]);
+        let doc = conforming(vec![entry("DefinitelyProven", "passed", "Unit", "Functionality")]);
         assert!(validate(&doc)
             .unwrap()
             .iter()
@@ -543,7 +671,7 @@ mod test {
 
     #[test]
     fn overclaimed_summary_is_refused() {
-        let mut doc = conforming(vec![entry("Unproven", "passed", "wiring", "boundary")]);
+        let mut doc = conforming(vec![entry("Unproven", "passed", "Unit", "Functionality")]);
         assert!(validate(&doc).unwrap().is_empty());
         doc["summary"]["covered_cells"] = json!(40);
         doc["summary"]["lattice_covered"] = json!(40);
@@ -553,13 +681,13 @@ mod test {
 
     #[test]
     fn debt_entries_are_excluded_from_the_ledger() {
-        let mut debt = entry("Unproven", "passed", "wiring", "boundary");
+        let mut debt = entry("Unproven", "passed", "Unit", "Functionality");
         debt["fixture_obligation"] = json!("FixtureDebt");
         debt["fixture_debt_ref"] = json!("DEBT-B2-LEGACY-SUITE");
         debt.as_object_mut().unwrap().remove("fixtures");
         // The emitted summary counts it in the tier tally (the report states what
         // the intended tier IS) but not in `total`: one entry, zero tests.
-        let mut doc = conforming(vec![entry("Unproven", "passed", "wiring", "typing"), debt]);
+        let mut doc = conforming(vec![entry("Unproven", "passed", "Unit", "Security"), debt]);
         assert!(validate(&doc).unwrap().is_empty());
         let s = summarise(&entries_of(&doc), LATTICE_CELLS);
         assert_eq!(s.total, 1, "the debt entry is not a test");
@@ -574,8 +702,8 @@ mod test {
     #[test]
     fn summary_is_recomputed_not_trusted() {
         let doc = conforming(vec![
-            entry("Unproven", "passed", "wiring", "boundary"),
-            entry("Unproven", "passed", "wiring", "typing"),
+            entry("Unproven", "passed", "Unit", "Functionality"),
+            entry("Unproven", "passed", "Unit", "Security"),
         ]);
         let entries = entries_of(&doc);
         let computed = summarise(&entries, LATTICE_CELLS);
@@ -584,4 +712,49 @@ mod test {
         bogus.covered_cells = 40;
         assert!(assert_summary_matches(&entries, &bogus).is_err());
     }
+    #[test]
+    fn schema_v2_rejects_unknown_and_future_category_or_aspect() {
+        for (category, aspect, needle) in [
+            ("Invented", "Security", "category"),
+            ("Coupling", "Security", "category"),
+            ("Type-Safe", "UnknownAspect", "aspect"),
+        ] {
+            let doc = conforming(vec![entry("Unproven", "passed", category, aspect)]);
+            let violations = validate(&doc).unwrap();
+            assert!(violations.iter().any(|v| v.contains(needle)), "{violations:?}");
+            assert_eq!(summarise(&entries_of(&doc), 252).covered_cells, 0);
+        }
+    }
+
+    #[test]
+    fn schema_v2_refuses_mutated_lattice_denominators_and_occupied_counts() {
+        let mut doc = conforming(vec![entry("Unproven", "passed", "Unit", "Security")]);
+        assert!(validate(&doc).unwrap().is_empty());
+        doc["summary"]["cat_aspect_cells"] = json!(252);
+        assert!(validate(&doc).unwrap().iter().any(|v| v.contains("cat_aspect_cells")));
+        let entries = entries_of(&doc);
+        assert_eq!(summarise(&entries, 252).cat_aspect_cells, 238);
+        let mut submitted: Summary = serde_json::from_value(doc["summary"].clone()).unwrap();
+        assert!(assert_summary_matches(&entries, &submitted).is_err());
+        submitted.cat_aspect_cells = 238;
+        submitted.lattice_covered = 2;
+        assert!(assert_summary_matches(&entries, &submitted).is_err());
+        doc["summary"]["cat_aspect_cells"] = json!(238);
+        doc["summary"]["lattice_covered"] = json!(2);
+        assert!(validate(&doc).unwrap().iter().any(|v| v.contains("lattice_covered")));
+    }
+
+    #[test]
+    fn duplicate_identity_cannot_mint_a_second_cell() {
+        let mut doc = conforming(vec![
+            entry("Unproven", "passed", "Unit", "Security"),
+            entry("Unproven", "passed", "Contract", "Safety"),
+        ]);
+        doc["entries"][1]["test_id"] = doc["entries"][0]["test_id"].clone();
+        let violations = validate(&doc).unwrap();
+        assert!(violations.iter().any(|v| v.contains("duplicates")), "{violations:?}");
+        let entries = entries_of(&doc);
+        assert!(assert_summary_matches(&entries, &summarise(&entries, 238)).is_err());
+    }
+
 }

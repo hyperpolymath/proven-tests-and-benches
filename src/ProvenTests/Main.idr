@@ -47,8 +47,7 @@ main = do
   case reportPath args of
     Nothing => pure ()
     Just path => do
-      let json = runReportJSON entries
-                   (coveredCatAspect covered, catAspectTotal, length covered)
+      let json = runReportJSON entries catAspectTotal
       Right () <- writeFile path json
         | Left err => do putStrLn ("report: could not write " ++ path
                                     ++ ": " ++ show err)
