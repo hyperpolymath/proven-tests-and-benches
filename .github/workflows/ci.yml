@@ -144,6 +144,11 @@ jobs:
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh scripts/test/*.sh
 
+      # kit/run (layer-2 contract): unsupported category, unsupported language,
+      # zero checks and a missing compiler must exit 2 (never 0); a failing
+      # contract exits 1. Builds its C fixtures itself; cc and jq are on the runner.
+      - name: Self-test kit/run
+        run: bash scripts/test/kit-run.test.sh
       # v2 stays 17 x 14 (immutable); v3 is v2 plus category 18 "Coupling", no renumbering.
       - name: Check the taxonomy version files
         run: bash scripts/test/taxonomy-versions.test.sh
