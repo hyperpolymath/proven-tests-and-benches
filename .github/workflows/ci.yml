@@ -144,6 +144,11 @@ jobs:
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh scripts/test/*.sh
 
+      # kit/run (layer-2 contract): unsupported category, unsupported language,
+      # zero checks and a missing compiler must exit 2 (never 0); a failing
+      # contract exits 1. Builds its C fixtures itself; cc and jq are on the runner.
+      - name: Self-test kit/run
+        run: bash scripts/test/kit-run.test.sh
       # v2 stays 17 x 14 (immutable); v3 is v2 plus category 18 "Coupling", no renumbering.
       - name: Check the taxonomy version files
         run: bash scripts/test/taxonomy-versions.test.sh
@@ -242,6 +247,13 @@ jobs:
       # --- The actual gate ---
 
       - name: Build, test and benchmark
+        # The hosted workflow performs the proven steps itself in dedicated later
+        # steps (ordering laws at PROVEN_PIN: hard gate; subject grading: fetch is
+        # continue-on-error with a ::warning::). Declaring that here turns the
+        # ci-build.sh "not performed" exit into a named DELEGATED line; a local run
+        # does not set it and fails with exit 2 instead (scripts/not-performed.sh).
+        env:
+          CI_BUILD_DELEGATES_PROVEN: "1"
         run: bash scripts/ci-build.sh
 
       # Second doc-facts invocation: facts only a real run produces (suite pass
