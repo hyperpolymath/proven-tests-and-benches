@@ -195,31 +195,34 @@ data TestCategory : Type where
   ProofRegressionTest  : TestCategory
   TypeSafeTest        : TestCategory
 
--- Display instance
+--/ Immutable schema-v2 wire identifier (ruling D176).
+public export
+categoryId : TestCategory -> String
+categoryId UnitTest = "Unit"
+categoryId PointToPoint = "P2P"
+categoryId EndToEnd = "E2E"
+categoryId BuildTest = "Build"
+categoryId ExecutionRuntime = "Execution"
+categoryId ReflexiveTest = "Reflexive"
+categoryId LifecycleTest = "Lifecycle"
+categoryId SmokeTest = "Smoke"
+categoryId PropertyBasedTest = "Property"
+categoryId MutationTest = "Mutation"
+categoryId FuzzTest = "Fuzz"
+categoryId ContractInvariantTest = "Contract"
+categoryId RegressionTest = "Regression"
+categoryId ChaosResilienceTest = "Chaos"
+categoryId CompatibilityTest = "Compatibility"
+categoryId ProofRegressionTest = "Proof-Regression"
+categoryId TypeSafeTest = "Type-Safe"
+
 export
 Show TestCategory where
-  show UnitTest = "Unit"
-  show PointToPoint = "P2P"
-  show EndToEnd = "E2E"
-  show BuildTest = "Build"
-  show ExecutionRuntime = "Execution"
-  show ReflexiveTest = "Reflexive"
-  show LifecycleTest = "Lifecycle"
-  show SmokeTest = "Smoke"
-  show PropertyBasedTest = "Property"
-  show MutationTest = "Mutation"
-  show FuzzTest = "Fuzz"
-  show ContractInvariantTest = "Contract"
-  show RegressionTest = "Regression"
-  show ChaosResilienceTest = "Chaos"
-  show CompatibilityTest = "Compatibility"
-  show ProofRegressionTest = "Proof-Regression"
-  show TypeSafeTest = "Type-Safe"
+  show = categoryId
 
--- Equality on categories (distinct display names are injective)
 public export
 Eq TestCategory where
-  a == b = show a == show b
+  a == b = categoryId a == categoryId b
 
 --/ All 14 aspect dimensions from the Hyperpolymath Testing Taxonomy
 public export

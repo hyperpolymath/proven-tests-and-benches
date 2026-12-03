@@ -278,7 +278,7 @@ entryJSON (MkPlaced m c a, r) =
   jobj ([ ("test_id", jobj [ ("module_path", jstr (module_path tid))
                            , ("test_name", jstr (test_name tid))
                            , ("line_number", jnat (line_number tid)) ])
-        , ("category", jstr (show c))
+        , ("category", jstr (categoryId c))
         , ("aspect", jstr (show a))
         , ("typesafe_category", maybe "null" (jstr . show) (typesafe_cat m))
         , ("provenance", jstr (tierName (getProvenStatus m)))
