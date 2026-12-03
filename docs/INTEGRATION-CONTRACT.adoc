@@ -158,10 +158,14 @@ oracle on those inputs — while the binding's own test stays at its honest tier
 
 === 1.3 The submission document (schema_version 2)
 
-A downstream repository submits one JSON document: a run report. Schema
-`schema_version 1` is the in-repo emitter's shape
-(`src/ProvenTests/Report.idr`); `schema_version 2` is the contract's submission
-shape — a superset that carries the evidence a validator can check.
+A downstream repository submits one JSON document: a run report. The in-repo
+emitter (`src/ProvenTests/Report.idr`) now writes this same `schema_version 2`
+shape, so the framework's own report is accepted by `proven-evidence`
+(`scripts/test/report-v2-contract.test.sh`). The former `schema_version 1` shape
+(null coordinates, string `test_id`, bare-string result) is refused by the
+validator. Entries are `PlacedTest`s: category and aspect are required, so a
+null coordinate cannot be written. `FixtureDebt` entries are listed but, per the
+validator, are not counted in `total`/`passed`/`covered_cells`.
 
 [source,json]
 ----
@@ -203,11 +207,12 @@ shape — a superset that carries the evidence a validator can check.
 
 | `summary.covered_cells`
 | Must equal the number of distinct `(category, aspect)` cells among entries
-  whose `result.outcome` is `passed`. Computed by the validator; a mismatch is
+  whose `result.outcome` is `passed` and whose `fixture_obligation` is not `FixtureDebt`. Computed by the validator; a mismatch is
   a rejection. See <<coverage>>.
 
 | `summary.passed / failed / errors / skipped`
-| Must equal the counts of entries with those outcomes.
+| Must equal the counts of non-debt entries (`fixture_obligation` other than
+  `FixtureDebt`) with those outcomes.
 
 | `summary.total`
 | The number of entries **minus** `FixtureDebt` entries. Debt-marked tests are
@@ -249,7 +254,8 @@ coveredFrom [(co, m, Passed)]     = [co] -- coveredFromIncludesPass
 
 The contract restates the same rule for submitted documents: a `#` in a coverage
 grid, or a non-zero `summary.covered_cells`, is legitimate **iff** some entry
-with `result.outcome = "passed"` carries that `(category, aspect)` coordinate.
+with `result.outcome = "passed"` and a `fixture_obligation` other than `FixtureDebt`
+carries that `(category, aspect)` coordinate.
 Failed, errored, skipped and absent runs contribute nothing. A report that
 claims more than it ran is rejected by the validator, not waved through.
 
@@ -266,7 +272,7 @@ bash integrations/contract/proven-tests/downstream/run.sh
 ----
 
 The producer (`emit-report`) maps a repository's own runner output onto the
-submission schema and **derives** coverage. The validator (`contract-check`)
+submission schema and **derives** coverage. The validator (`check-contract`)
 recomputes it independently. A report that claims a cell it did not run fails at
 the second step. The Rust twin reads and validates the report itself:
 `proven-evidence emit` derives the summary from the entries, and
@@ -300,8 +306,9 @@ mechanical mapping:
 | `duration_ms`
 |===
 
-Then call `emit-report` (built from
-`integrations/contract/proven-tests/downstream/rust/proven-evidence`) to produce the document. The same crate reads and validates the `schema_version`-2 report:
+Then call `emit-report` to produce the document. no Python, build
+`integrations/contract/proven-tests/downstream/rust/proven-evidence` instead —
+it reads and validates the same `schema_version`-2 report:
 
 [source,bash]
 ----
@@ -532,20 +539,20 @@ and fails on any disagreement.
 
 These fixtures are the contract's proof that missing, skipped, cancelled and
 failing required checks cannot produce a legitimate-green result. Run them with
-`cargo run --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin contract-check -- cicd-squabbler`.
+`cargo run --locked -q --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin check-contract -- --root integrations/contract cicd-squabbler`.
 
 == Part III — Conformance
 
 The normative, executable statement of both surfaces is
-`contract-check` in `integrations/contract/proven-tests/downstream/rust/proven-evidence` (Rust only, so it runs
+`check-contract` (crate `integrations/contract/proven-tests/downstream/rust/proven-evidence`) (a Rust binary with no runtime dependency, so it runs
 before any toolchain exists). It is the portable floor: the Idris2 types and the
 SPARK proof are the authoritative semantics, but a downstream repository cannot
 compile either without adopting the whole toolchain.
 
 [source,bash]
 ----
-cargo run --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin contract-check -- proven-tests
-cargo run --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin contract-check -- cicd-squabbler
+cargo run --locked -q --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin check-contract -- --root integrations/contract proven-tests
+cargo run --locked -q --manifest-path integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin check-contract -- --root integrations/contract cicd-squabbler
 bash scripts/check-integration-contract.sh     # both, and the downstream fixture
 ----
 
@@ -557,8 +564,8 @@ A downstream can validate a single submitted document:
 
 [source,bash]
 ----
-<pinned>/contract-check validate-file proven-run-report.json proven-tests
-<pinned>/contract-check validate-file gate.json cicd-squabbler
+cargo run --locked -q --manifest-path <pinned>/integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin check-contract -- --root <pinned>/integrations/contract validate-file proven-run-report.json proven-tests
+cargo run --locked -q --manifest-path <pinned>/integrations/contract/proven-tests/downstream/rust/proven-evidence/Cargo.toml --bin check-contract -- --root <pinned>/integrations/contract validate-file gate.json cicd-squabbler
 ----
 
 == Part IV — What this contract does not allow

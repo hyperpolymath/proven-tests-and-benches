@@ -32,7 +32,7 @@ means a tool was missing or the input unreadable — never a pass.
   (`example-tests.json`) and writes the report. Coverage is **derived** from
   entries that passed; it is never taken from the input.
 
-| `contract-check validate-file … proven-tests`
+| `check-contract validate-file … proven-tests`
 | The validator. Recomputes coverage independently and checks every tier
   against its evidence. This is the gate a downstream CI runs.
 |===
@@ -92,7 +92,7 @@ a `schema_version-2` document whose `entries` carry the full evidence.
 == The Rust-native twin
 
 `rust/proven-evidence/` reads and validates the schema_version-2 *report* — the
-same document `contract-check` validates and `emit-report` writes — so the
+same document `check-contract` validates and `emit-report` writes — so the
 contract holds in two independent implementations. Its unit tests
 (`tests/contract.rs`) pin the same cases the Python checker runs, so the two
 cannot drift.
@@ -102,9 +102,9 @@ cannot drift.
 cd integrations/contract/proven-tests/downstream/rust/proven-evidence
 cargo test
 # derive the summary from a report and write it
-cargo run -- emit ../build/proven-run-report.json /tmp/summary.json
+cargo run --bin proven-evidence -- emit ../build/proven-run-report.json /tmp/summary.json
 # refuse a summary that disagrees with the entries
-cargo run -- check ../build/proven-run-report.json /tmp/summary.json
+cargo run --bin proven-evidence -- check ../build/proven-run-report.json /tmp/summary.json
 ----
 
 Both commands exit `0` on conformance, `1` when the contract is not met, and `2`

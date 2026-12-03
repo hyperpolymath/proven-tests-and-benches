@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
 # This workflow is managed by gh actions-lock.
 #
-# Estate governance: the 11-job reusable gate from hyperpolymath/standards
+# Estate governance: the 11-job reusable gate from metadatastician/standards
 # (workflow staleness, allowlist preflight, hypatia-baseline validation,
 # language policy, Guix packaging policy, security policy, quality+docs,
 # well-known, workflow lint, trusted-base, licence consistency).
@@ -27,6 +27,14 @@ permissions:
 jobs:
   governance:
     uses: metadatastician/standards/.github/workflows/governance-reusable.yml@eed16d38ad481cca9a93b5d2a89efe29bf40015f
+    # Hypatia scanner commit. The pinned standards default (51ab649) predates
+    # actions-lock v0.0.3 support and rejects this repo's lock, so an explicit
+    # ref is required. Pinned to 3e2b800 (hypatia#1242): SD022 no longer fires
+    # on repo-qualified src/<dir>/ refs (ptb#78), which let the four SD022
+    # baseline entries be removed. Drop this override when the standards pin
+    # moves to a commit whose default hypatia-ref is 3e2b800 or later.
+    with:
+      hypatia-ref: 3e2b8003491113c74eb0b4e8a12fd8851f0242e8
     permissions:
       actions: read
       contents: read
