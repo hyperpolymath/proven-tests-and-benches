@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+#
+# Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
+#
+# kit/run — the layer-2 entry point of the proven test kit (W49 S11).
+#
+#   kit/run <category> --lang <lang> --root <dir> --report <path>
+#
+# Contract: hyperpolymath/proven-cicd-and-workflows docs/design/LAYER2-CONTRACT.adoc
+# (PR #205). Layer 2 executes a category and emits COUNTED evidence; layer 3 decides.
+#
+# EXIT STATUS (one meaning each; anything else is treated as 2 by the caller)
+#   0  performed and passed: the report has executed > 0 and failed = 0
+#   1  performed and failed: failed > 0
+#   2  NO CHECK WAS PERFORMED: unsupported category or language, missing tool,
+#      missing input, or a vacuous run (zero checks). Never a pass, skip or N/A.
+#
+# REPORT (written ONLY to <path>; scratch lives in a private temp dir)
+#   schema="proven/test-report/v2", category, lang, executed (= passed + failed),
+#   passed, failed, skipped, not_performed (bool) — plus `reason` and `checks[]`,
+#   which layer 3 ignores.
+#
+# IMPLEMENTED (everything else exits 2):
+#   category `contract`, lang `c` (and `all` = every supported language).
+#   A subject declares its executed C ABI contracts as directories
+#       <root>/.proven-kit/contract/c-abi/<name>/{header.h,consumer.c,lib.a}
+#   Each <name> is ONE executed check: integrations/contract/c-abi/run.sh compiles,
+#   links and RUNS consumer.c against header.h and lib.a. Its exit 0 counts as
+#   passed, 1 as failed; 2 (or anything else) means that check could not run, so
+#   the whole run is NOT performed. No declared contract = vacuous = exit 2.
+#   This <root> layout is this kit's own convention, pending ratification in
+#   LAYER2-CONTRACT.
+
+set -uo pipefail
+
+KIT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
+C_ABI_RUN="$KIT_ROOT/integrations/contract/c-abi/run.sh"
+
+category="" lang="" root="" report=""
+SCRATCH=""
+cleanup() { [ -n "$SCRATCH" ] && rm -rf "$SCRATCH"; }
+trap cleanup EXIT
+
+die2() { echo "kit/run: NOT PERFORMED: $*" >&2; exit 2; }
+
+usage() {
+  echo "usage: kit/run <category> --lang <lang> --root <dir> --report <path>" >&2
+  exit 2
+}
+
+[ "$#" -ge 1 ] || usage
+category="$1"
+shift
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --lang)   [ "$#" -ge 2 ] || usage; lang="$2";   shift 2 ;;
+    --root)   [ "$#" -ge 2 ] || usage; root="$2";   shift 2 ;;
+    --report) [ "$#" -ge 2 ] || usage; report="$2"; shift 2 ;;
+    *) echo "kit/run: unknown argument: $1" >&2; usage ;;
+  esac
+done
+[ -n "$lang" ] && [ -n "$root" ] && [ -n "$report" ] || usage
+
+[[ $category =~ ^[a-z0-9][a-z0-9-]*$ ]] || die2 "category '$category' is not a standards category id"
+[[ $lang =~ ^[a-z0-9][a-z0-9_-]*$ ]]    || die2 "language '$lang' is malformed"
+command -v jq >/dev/null 2>&1 || die2 "jq is required to write the counted report"
+
+SCRATCH="$(mktemp -d)" || die2 "cannot create scratch space"
+
+# emit_report <passed> <failed> <skipped> <not_performed:true|false> <reason> <checks-json>
+# Writes the report atomically to <path>, and nowhere else.
+emit_report() {
+  local passed="$1" failed="$2" skipped="$3" notperf="$4" reason="$5" checks="$6"
+  mkdir -p -- "$(dirname -- "$report")" 2>/dev/null || die2 "cannot create the report directory"
+  jq -n --arg category "$category" --arg lang "$lang" --arg reason "$reason" \
+        --argjson passed "$passed" --argjson failed "$failed" --argjson skipped "$skipped" \
+        --argjson notperf "$notperf" --argjson checks "$checks" '
+    { schema: "proven/test-report/v2", category: $category, lang: $lang,
+      executed: ($passed + $failed), passed: $passed, failed: $failed, skipped: $skipped,
+      not_performed: $notperf, reason: $reason, checks: $checks }' > "$SCRATCH/report.json" \
+    && mv -f -- "$SCRATCH/report.json" "$report" \
+    || die2 "cannot write the report to $report"
+}
+
+not_performed() {
+  local reason="$1" passed="${2:-0}" failed="${3:-0}" checks="${4:-[]}"
+  emit_report "$passed" "$failed" 0 true "$reason" "$checks"
+  echo "kit/run: NOT PERFORMED: $category/$lang: $reason" >&2
+  exit 2
+}
+
+case "$category" in
+  contract) ;;
+  *) not_performed "unsupported category '$category' (implemented: contract)" ;;
+esac
+
+case "$lang" in
+  c|all) ;;
+  *) not_performed "unsupported language '$lang' for category contract (implemented: c, all)" ;;
+esac
+
+[ -d "$root" ] || not_performed "root '$root' is not a directory"
+[ -f "$C_ABI_RUN" ] || not_performed "the c-abi harness is missing from this kit checkout"
+
+declared="$root/.proven-kit/contract/c-abi"
+[ -d "$declared" ] || not_performed "no contracts declared: $declared does not exist (missing input)"
+
+passed=0 failed=0
+checks="[]"
+found=0
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  found=$((found + 1))
+  name="$(basename -- "$dir")"
+  out="$SCRATCH/check-$found.out"
+  rc=0
+  bash "$C_ABI_RUN" "$dir/header.h" "$dir/consumer.c" "$dir/lib.a" > "$out" 2>&1 || rc=$?
+  case "$rc" in
+    0) outcome=passed;  passed=$((passed + 1)) ;;
+    1) outcome=failed;  failed=$((failed + 1)) ;;
+    *) outcome=not_performed ;;
+  esac
+  checks="$(jq -c --arg n "$name" --arg o "$outcome" --argjson rc "$rc" \
+              '. + [{name: $n, outcome: $o, exit: $rc}]' <<<"$checks")"
+  echo "kit/run: contract/c-abi/$name: $outcome (exit $rc)" >&2
+  if [ "$outcome" = not_performed ]; then
+    sed 's/^/    | /' "$out" >&2
+    not_performed "check '$name' could not run (c-abi harness exit $rc)" "$passed" "$failed" "$checks"
+  fi
+done < <(find "$declared" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)
+
+# No pass on absence: zero checks is a vacuous run, not a success.
+[ "$found" -gt 0 ] || not_performed "vacuous run: $declared declares no contracts"
+
+if [ "$failed" -gt 0 ]; then
+  emit_report "$passed" "$failed" 0 false "$failed of $((passed + failed)) checks failed" "$checks"
+  echo "kit/run: $category/$lang FAILED ($failed of $((passed + failed)))" >&2
+  exit 1
+fi
+emit_report "$passed" "$failed" 0 false "" "$checks"
+echo "kit/run: $category/$lang passed ($passed executed)" >&2
+exit 0

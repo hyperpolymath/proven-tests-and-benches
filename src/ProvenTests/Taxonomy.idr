@@ -23,18 +23,54 @@ import Data.List.Elem
 -- TYPE-SAFE TESTING SUBCATEGORIES
 -- =============================================================================
 
---/ Subcategories for Type-Safe testing
+--/ Subcategories for Type-Safe testing.
+-- This was a duplicate 9-constructor enum of `TypeSafeCategory`
+-- (ProvenTests.Types) under a second name — two declarations of one
+-- concept that nothing in the build keeps in step (ptb#46 D3). It is now
+-- an alias, with the old constructor spellings kept as alias functions
+-- so existing references keep compiling. Note: alias functions are not
+-- constructors, so a `case` pattern on `TropicalTypeTest` must be rewritten
+-- to `Tropical` — no in-tree code pattern-matches on the old names (verified
+-- by grep 2026-11-29).
 public export
-data TypeSafeSubcategory : Type where
-  TropicalTypeTest     : TypeSafeSubcategory
-  EpistemicTypeTest    : TypeSafeSubcategory
-  ChoreographicTypeTest : TypeSafeSubcategory
-  DependentTypeTest    : TypeSafeSubcategory
-  EffectsTypeTest     : TypeSafeSubcategory
-  DecorativeTypeTest   : TypeSafeSubcategory
-  CeremonialTypeTest   : TypeSafeSubcategory
-  DyadicTypeTest      : TypeSafeSubcategory
-  EchoTypesTest        : TypeSafeSubcategory
+TypeSafeSubcategory : Type
+TypeSafeSubcategory = TypeSafeCategory
+
+public export
+TropicalTypeTest : TypeSafeSubcategory
+TropicalTypeTest = Tropical
+
+public export
+EpistemicTypeTest : TypeSafeSubcategory
+EpistemicTypeTest = Epistemic
+
+public export
+ChoreographicTypeTest : TypeSafeSubcategory
+ChoreographicTypeTest = Choreographic
+
+public export
+DependentTypeTest : TypeSafeSubcategory
+DependentTypeTest = Dependent
+
+public export
+EffectsTypeTest : TypeSafeSubcategory
+EffectsTypeTest = Effects
+
+public export
+DecorativeTypeTest : TypeSafeSubcategory
+DecorativeTypeTest = Decorative
+
+public export
+CeremonialTypeTest : TypeSafeSubcategory
+CeremonialTypeTest = Ceremonial
+
+public export
+DyadicTypeTest : TypeSafeSubcategory
+DyadicTypeTest = Dyadic
+
+public export
+EchoTypesTest : TypeSafeSubcategory
+EchoTypesTest = EchoTypes
 
 -- =============================================================================
 -- KATEGORIA LEVELS (from TESTING-TAXONOMY.adoc Part III)
