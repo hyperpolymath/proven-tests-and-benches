@@ -45,6 +45,36 @@ foo : Nat
 foo = 42
 IDR
 
+# Comments inside interpolation are code comments. Delimiters inside raw
+# and multiline text are literals and must leave the next declaration visible.
+cat > "$TMP/comment-only/Literals.idr" <<'IDR'
+module Literals
+
+%default total
+
+raw : String
+raw = ##"A quote " and a literal {- marker"##
+
+multi : String
+multi = """
+        A literal {- marker
+        """
+
+inter : String
+inter = "value \{show (the Nat {- assert_total is only documentation -} 4)}"
+
+after : Nat
+after = 7
+IDR
+awk -f "$SCRIPT_DIR/idris2-strip-comments.awk" "$TMP/comment-only/Literals.idr" > "$TMP/literals.out" || exit 2
+if ! grep -qxF 'after = 7' "$TMP/literals.out" ||
+   ! grep -qF 'A quote " and a literal {- marker' "$TMP/literals.out" ||
+   ! grep -qF 'A literal {- marker' "$TMP/literals.out" ||
+   grep -qF 'assert_total' "$TMP/literals.out"; then
+  echo "FAIL: literal or interpolated comment changed the following code" >&2
+  exit 1
+fi
+
 # Arm 2: real uses in code position (never compiled — this is a lint fixture).
 mkdir -p "$TMP/real-use"
 cat > "$TMP/real-use/FixtureB.idr" <<'IDR'

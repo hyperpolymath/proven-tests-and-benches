@@ -9,11 +9,11 @@
 # Rules implemented (matching the Idris2 lexer closely enough for a lint):
 #   * `--` outside a string starts a line comment (Idris2 reserves `--`;
 #     operators may not begin with it), so the rest of the line is dropped.
-#   * A line whose first non-whitespace is `|||` is a doc comment: dropped.
+#   * `|||` outside a literal starts documentation through the end of the line.
 #   * `{- ... -}` block comments nest and may span lines: dropped.
-#   * `"..."` strings (with `\"` escapes) are kept verbatim; comment markers
-#     inside a string do not start a comment. A string ending in a line-
-#     continuation backslash stays open across the line break.
+#   * Quoted, raw and multiline strings retain their literal text. An
+#     interpolation re-enters code until its matching brace, including
+#     nested literals, braces and comments.
 #
 # Output preserves line numbers: every input line yields exactly one output
 # line (possibly emptied), so `grep -n` line numbers stay valid.
@@ -21,6 +21,7 @@
 BEGIN {
   state = "code"   # code | block | string
   depth = 0        # block-comment nesting depth
+  strings = 0      # nested strings inside interpolations
 }
 
 {
@@ -67,19 +68,26 @@ BEGIN {
       continue
     }
     if (state == "string") {
-      c = substr(line, i, 1)
-      out = out c
-      if (c == "\\") {
-        out = out substr(line, i + 1, 1)
-        i += 2
-        continue
+      escape = "\\" hashes[strings]
+      end = closing[strings]
+      if (substr(line, i, length(escape)) == escape) {
+        marker = substr(line, i + length(escape), 1)
+        out = out escape marker
+        i += length(escape) + 1
+        if (marker == "{") { braces[strings] = 1; state = "code" }
+      } else if (substr(line, i, length(end)) == end) {
+        out = out end
+        i += length(end)
+        strings--
+        state = "code"
+      } else {
+        out = out substr(line, i, 1)
+        i++
       }
-      if (c == "\"") state = "code"
-      i++
       continue
     }
     # code state
-    if (out ~ /^[[:space:]]*$/ && substr(line, i, 3) == "|||") break  # doc comment line
+    if (substr(line, i, 3) == "|||") break
     two = substr(line, i, 2)
     if (two == "{-") {
       if (out ~ /[^[:space:]]$/) out = out " "
@@ -91,7 +99,21 @@ BEGIN {
     }
     if (two == "--") break                                            # line comment
     c = substr(line, i, 1)
-    if (c == "\"") { state = "string"; out = out c; i++; continue }
+    if (c == "\"" || c == "#") {
+      start = i
+      while (substr(line, i, 1) == "#") i++
+      if (substr(line, i, 1) == "\"") {
+        strings++
+        hashes[strings] = substr(line, start, i - start)
+        delimiter = (substr(line, i) ~ /^"""[[:space:]]*$/ ? "\"\"\"" : "\"")
+        closing[strings] = delimiter hashes[strings]
+        braces[strings] = 0
+        state = "string"
+        i += length(delimiter)
+      }
+      out = out substr(line, start, i - start)
+      continue
+    }
     # Character literal ('a', '\n', '\''): a quote inside it must not open
     # string state. Keep it verbatim.
     if (c == "'") {
@@ -109,10 +131,12 @@ BEGIN {
       i++
       continue
     }
+    if (strings && braces[strings] > 0) {
+      if (c == "{") braces[strings]++
+      if (c == "}" && --braces[strings] == 0) state = "string"
+    }
     out = out c
     i++
   }
-  # A string cannot span lines unless the line ends in a continuation backslash.
-  if (state == "string" && line !~ /\\$/) state = "code"
   print out
 }
