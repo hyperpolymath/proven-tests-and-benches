@@ -125,7 +125,7 @@ elif [[ $# != 0 ]]; then
   exit 2
 fi
 
-if [ "$fail" -ne 0 ]; then
+if [[ "$fail" -ne 0 ]]; then
   echo "SELF-TEST FAIL"
   exit 1
 fi

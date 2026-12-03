@@ -95,6 +95,10 @@ A test claim is a point in a four-dimensional lattice, carrying a fifth value
 | _Unproven, Provisionally-Proven, Actually-Proven_
 |===
 
+The estate readiness grid also distinguishes four proof systems and twelve
+type levels. Here the Zigzag traversal takes the schema-v2 category/aspect
+matrix and visits it for each co-phase and actor.
+
 That is *5 x 3 x 17 x 14 = 3570 coordinates*. `ProvenTests.Zigzag.latticeSize`
 computes exactly this, and the framework prints it on every run:
 

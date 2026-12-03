@@ -31,7 +31,7 @@ so a claimed-covered cell cannot be faked.
 * Three-tier classification: Actually-Proven, Provisionally-Proven, Unproven
   (see `docs/CHARACTERISTICS.adoc` for the evidence-spectrum philosophy:
   example → property → proof)
-* A 17-category × 14-aspect × 4-proof-system test taxonomy, traversed as a
+* A 17-category × 14-aspect schema-v2 coverage matrix, traversed as a
   co-creation lattice (`docs/ZIGZAG-REGIMEN.adoc`). The estate grid is
   18 categories × 14 aspects × 4 proof systems × 12 type levels (standards
   `TOOLCHAIN-READINESS-GRADES.adoc`); the 17 × 14 = 238 cells below are the

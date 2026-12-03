@@ -156,6 +156,20 @@ categoryIdInjective x y same = injective $
   trans (sym $ categoryIdRoundTrip x)
         (trans (cong categoryFromId same) (categoryIdRoundTrip y))
 
+-- Historical schema-v2 associations. An injective permutation would still
+-- round-trip, but would change what existing receipts say. Name the inputs
+-- explicitly so changing the traversal order never changes this check.
+schemaV2CategoryCompatibility :
+  map Types.categoryId
+    [ UnitTest, PointToPoint, EndToEnd, BuildTest, ExecutionRuntime, ReflexiveTest
+    , LifecycleTest, SmokeTest, PropertyBasedTest, MutationTest, FuzzTest
+    , ContractInvariantTest, RegressionTest, ChaosResilienceTest, CompatibilityTest
+    , ProofRegressionTest, TypeSafeTest ] =
+    [ "Unit", "P2P", "E2E", "Build", "Execution", "Reflexive", "Lifecycle", "Smoke"
+    , "Property", "Mutation", "Fuzz", "Contract", "Regression", "Chaos"
+    , "Compatibility", "Proof-Regression", "Type-Safe" ]
+schemaV2CategoryCompatibility = Refl
+
 --/ Get all test aspects
 public export
 allTestAspects : List TestAspect

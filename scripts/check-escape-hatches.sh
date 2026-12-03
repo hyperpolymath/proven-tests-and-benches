@@ -29,7 +29,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STRIP_AWK="$SCRIPT_DIR/idris2-strip-comments.awk"
 
-if [ "$#" -gt 0 ]; then
+if [[ "$#" -gt 0 ]]; then
   # Test hook: scripts/test-check-escape-hatches.sh scans fixture trees.
   SCOPE=("$@")
 else
@@ -67,18 +67,18 @@ HOLE_PATTERN='(^|[[:space:](=,[])\?[a-zA-Z_][a-zA-Z0-9_'"'"']*'
 
 missing=0
 for dir in "${SCOPE[@]}"; do
-  if [ ! -d "$dir" ]; then
+  if [[ ! -d "$dir" ]]; then
     echo "check-escape-hatches: scope directory '$dir' does not exist" >&2
     missing=1
   fi
 done
-if [ "$missing" -ne 0 ]; then
+if [[ "$missing" -ne 0 ]]; then
   echo "FAIL: NO SCAN WAS PERFORMED — the scan scope is incomplete." >&2
   echo "      A missing directory is not a clean result." >&2
   exit 2
 fi
 
-if [ ! -r "$STRIP_AWK" ]; then
+if [[ ! -r "$STRIP_AWK" ]]; then
   echo "FAIL: NO SCAN WAS PERFORMED — comment stripper '$STRIP_AWK' is missing." >&2
   exit 2
 fi
@@ -142,7 +142,7 @@ while IFS= read -r -d '' file; do
   fi
 done < "$scratch/files"
 
-if [ "$hits" -ne 0 ]; then
+if [[ "$hits" -ne 0 ]]; then
   echo
   echo "FAIL: proof escape hatch found. Actually-Proven content may not use these."
   echo "      Banned: believe_me, assert_total, assert_smaller, %partial,"
