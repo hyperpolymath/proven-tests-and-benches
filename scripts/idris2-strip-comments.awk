@@ -29,7 +29,28 @@ BEGIN {
   i = 1
   n = length(line)
   while (i <= n) {
+    if (state == "block-string") {
+      c = substr(line, i, 1)
+      if (c == "\\") { i += 2; continue }
+      if (c == "\"") state = "block"
+      i++
+      continue
+    }
     if (state == "block") {
+      # Idris 0.7's toEndComment also recognises strings and line comments
+      # within a block. Delimiters quoted in either do not alter its depth.
+      if (substr(line, i, 1) == "'") {
+        if (substr(line, i + 1, 1) == "\\" && substr(line, i + 3, 1) == "'") {
+          i += 4
+          continue
+        }
+        if (substr(line, i + 2, 1) == "'") { i += 3; continue }
+      }
+      if (substr(line, i, 1) == "\"") { state = "block-string"; i++; continue }
+      if (substr(line, i, 2) == "--") {
+        while (substr(line, i + 1, 1) == "-") i++
+        if (substr(line, i + 1, 1) != "}") break
+      }
       if (substr(line, i, 2) == "{-") {
         depth++          # Idris2 block comments nest
         i += 2
@@ -57,7 +78,7 @@ BEGIN {
     # code state
     if (out ~ /^[[:space:]]*$/ && substr(line, i, 3) == "|||") break  # doc comment line
     two = substr(line, i, 2)
-    if (two == "{-") { state = "block"; depth = 1; i += 2; continue }
+    if (two == "{-") { out = out " "; state = "block"; depth = 1; i += 2; continue }
     if (two == "--") break                                            # line comment
     c = substr(line, i, 1)
     if (c == "\"") { state = "string"; out = out c; i++; continue }

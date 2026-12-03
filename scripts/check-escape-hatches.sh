@@ -5,8 +5,8 @@
 #
 # The honesty lint: fail if any proof escape hatch appears in Idris2 sources.
 #
-# COMMENT-AWARE since ptb#59: the scan runs over a comment-stripped mirror of
-# the tree (scripts/idris2-strip-comments.awk), so a banned token QUOTED in a
+# COMMENT-AWARE since ptb#59: the scan runs over comment-stripped copies of
+# the sources (scripts/idris2-strip-comments.awk), so a banned token QUOTED in a
 # `--`, `|||` or `{- -}` comment does not fire, while a real use in code does.
 # Both arms are demonstrated by scripts/test-check-escape-hatches.sh.
 #
@@ -85,64 +85,62 @@ fi
 
 echo "Scanning for proof escape hatches in: ${SCOPE[*]} (comments stripped)"
 
-# Build a comment-stripped mirror of the scope so that a banned token quoted
-# in a comment cannot fire while a real use still does (ptb#59). Line numbers
-# are preserved by the stripper, so findings map 1:1 back to the sources.
-MIRROR="$(mktemp -d)"
-trap 'rm -rf "$MIRROR"' EXIT
-for dir in "${SCOPE[@]}"; do
-  while IFS= read -r f; do
-    dest="$MIRROR/$f"
-    mkdir -p "$(dirname "$dest")"
-    awk -f "$STRIP_AWK" "$f" > "$dest"
-  done < <(find "$dir" -name '*.idr' -type f)
-done
-
-# Report a finding with the mirror prefix removed so output names real paths.
-report() {
-  sed "s|^$MIRROR/||"
+# Enumerate before checking. Process substitutions hide find's exit status.
+no_scan() {
+  echo "FAIL: NO SCAN WAS PERFORMED — $*" >&2
+  exit 2
 }
+scratch=$(mktemp -d) || no_scan "cannot create a temporary directory"
+trap 'rm -rf -- "$scratch"' EXIT
+find "${SCOPE[@]}" -type f -name '*.idr' -print0 > "$scratch/files" ||
+  no_scan "cannot enumerate the source files"
+[[ -s "$scratch/files" ]] || no_scan "no Idris2 sources in scope"
 
+# Reuse one scratch file. Source paths (including absolute paths and '..')
+# are used only for reading and diagnostics, never as output paths.
 hits=0
+while IFS= read -r -d '' file; do
+  awk -f "$STRIP_AWK" < "$file" > "$scratch/source" ||
+    no_scan "cannot strip comments from $file"
 
-if grep -rnE "$LITERAL_PATTERNS" "$MIRROR" --include="*.idr" | report; then
-  hits=1
-fi
-
-if grep -rnE "$HOLE_PATTERN" "$MIRROR" --include="*.idr" | report; then
-  hits=1
-fi
-
-if grep -rnE "$PARTIAL_DECL" "$MIRROR" --include="*.idr" | report; then
-  hits=1
-fi
-
-# Each `covering` line names the function declared on the next line (read from
-# the stripped mirror, so a commented-out declaration does not count).
-while IFS=: read -r f ln _; do
-  f=${f#"$MIRROR"/}
-  name=$(sed -n "$((ln + 1))p" "$MIRROR/$f" | sed -E 's/^[[:space:]]*([^[:space:]:]+).*/\1/')
-  allowed=0
-  for pair in "${COVERING_ALLOWED[@]}"; do
-    [ "$pair" = "$f:$name" ] && allowed=1
-  done
-  if [ "$allowed" -eq 0 ]; then
-    echo "$f:$ln: covering $name is not on the I/O allowlist"
+  # Diagnostics go to a file so an awk I/O error cannot be mistaken for
+  # either a clean scan or a policy finding.
+  SOURCE_PATH="$file" HOLES="$HOLE_PATTERN" awk \
+    -v literals="$LITERAL_PATTERNS" -v partial="$PARTIAL_DECL" \
+    -v covering="$COVERING_DECL" -v allowed="${COVERING_ALLOWED[*]}" '
+    BEGIN {
+      path = ENVIRON["SOURCE_PATH"]
+      split(allowed, entries, " ")
+      for (i in entries) approved[entries[i]] = 1
+    }
+    function checkCovering(name) {
+      if (!((path ":" name) in approved))
+        print path ":" coveringLine ": covering " name " is not on the I/O allowlist"
+    }
+    {
+      if (coveringLine) {
+        decl = $0
+        sub(/^[[:space:]]*/, "", decl)
+        sub(/[[:space:]:].*$/, "", decl)
+        checkCovering(decl)
+        coveringLine = 0
+      }
+      if ($0 ~ literals || $0 ~ ENVIRON["HOLES"] || $0 ~ partial)
+        print path ":" NR ":" $0
+      if ($0 ~ covering) coveringLine = NR
+      if (/^%default total([[:space:]]|$)/) total = 1
+    }
+    END {
+      if (coveringLine) checkCovering("")
+      if (!total) print path ": missing " required
+    }
+  ' required="'%default total'" "$scratch/source" > "$scratch/findings" ||
+    no_scan "cannot inspect $file"
+  if [[ -s "$scratch/findings" ]]; then
+    cat "$scratch/findings" || no_scan "cannot read diagnostics for $file"
     hits=1
   fi
-done < <(grep -rnE "$COVERING_DECL" "$MIRROR" --include="*.idr")
-
-# Every Idris2 file must declare `%default total`, so a new function is total
-# unless it says otherwise. Without this, a file that omits the pragma is
-# silently `covering`, and nothing above would notice. Checked on the stripped
-# mirror: a pragma that exists only inside a comment is not in effect.
-while IFS= read -r f; do
-  rel=${f#"$MIRROR"/}
-  if ! grep -qE '^%default total([[:space:]]|$)' "$f"; then
-    echo "$rel: missing '%default total'"
-    hits=1
-  fi
-done < <(find "$MIRROR" -name '*.idr' -type f)
+done < "$scratch/files"
 
 if [ "$hits" -ne 0 ]; then
   echo
