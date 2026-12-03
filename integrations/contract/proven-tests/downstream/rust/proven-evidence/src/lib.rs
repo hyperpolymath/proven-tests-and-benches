@@ -233,48 +233,113 @@ pub fn validate_with_cells(doc: &Value) -> Result<(Vec<String>, i64), String> {
         .get("entries")
         .and_then(Value::as_array)
         .ok_or_else(|| "report has no 'entries' array".to_string())?;
+    let mut counts = ValidationCounts::default();
+    for (i, value) in entries.iter().enumerate() {
+        counts.inspect(value, &format!("entries[{i}]"), &mut v)?;
+    }
+    let derived = counts.cells.len() as i64;
+    if let Some(summary) = doc.get("summary").filter(|s| s.is_object()) {
+        counts.check_summary(summary, entries.len() as i64, &mut v);
+    } else {
+        v.push("report has no summary object".to_string());
+    }
+    Ok((v, derived))
+}
 
-    let mut passed_cells: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut seen_test_ids: BTreeSet<(String, String, Option<i64>)> = BTreeSet::new();
-    let mut tier_counts = [0i64; 3];
-    let mut passed = 0i64;
-    let mut failed = 0i64;
-    let mut errored = 0i64;
-    let mut skipped = 0i64;
-    let mut debt = 0i64;
+#[derive(Default)]
+struct ValidationCounts {
+    seen_test_ids: BTreeSet<(String, String, Option<i64>)>,
+    cells: BTreeSet<(String, String)>,
+    tiers: [i64; 3],
+    passed: i64,
+    failed: i64,
+    errored: i64,
+    skipped: i64,
+    debt: i64,
+}
 
-    for (i, e) in entries.iter().enumerate() {
-        let where_ = format!("entries[{i}]");
-        // A wrong non-null type here means no check could be performed (exit 2),
-        // matching the normative checker's ContractError.
-        if let Some(obj) = e.as_object() {
-            for (field, want, ok) in [
-                ("evidence", "dict", Value::is_object as fn(&Value) -> bool),
-                ("proof_ladder", "list", Value::is_array),
-                ("category", "str", Value::is_string),
-                ("aspect", "str", Value::is_string),
-            ] {
-                if let Some(val) = obj.get(field) {
-                    if !val.is_null() && !ok(val) {
-                        return Err(format!("{where_}.{field} must be {want} or null"));
-                    }
+fn validate_field_types(value: &Value, location: &str) -> Result<(), String> {
+    for (field, want, ok) in [
+        ("evidence", "dict", Value::is_object as fn(&Value) -> bool),
+        ("proof_ladder", "list", Value::is_array),
+        ("category", "str", Value::is_string),
+        ("aspect", "str", Value::is_string),
+    ] {
+        if value.get(field).is_some_and(|v| !v.is_null() && !ok(v)) {
+            return Err(format!("{location}.{field} must be {want} or null"));
+        }
+    }
+    Ok(())
+}
+
+fn check_tier_evidence(entry: &Entry, where_: &str, v: &mut Vec<String>) {
+    match entry.provenance.as_str() {
+        "ActuallyProven" => {
+            if entry.proof_ladder.is_empty() {
+                v.push(format!("{where_} claims ActuallyProven with an empty proof ladder"));
+            }
+            for (j, rung) in entry.proof_ladder.iter().enumerate() {
+                if rung.theorem.as_deref().unwrap_or("").trim().is_empty() {
+                    v.push(format!("{where_}.proof_ladder[{j}] has no cited theorem"));
+                }
+                if rung.statement.trim().is_empty() {
+                    v.push(format!(
+                        "{where_}.proof_ladder[{j}] has no stated proposition"
+                    ));
                 }
             }
         }
+        "ProvisionallyProven" => {
+            if !is_truthy(&entry.evidence["framework_safety"]) {
+                v.push(format!(
+                    "{where_} claims ProvisionallyProven without framework_safety"
+                ));
+            }
+            if !is_truthy(&entry.evidence["test_safety"]) {
+                v.push(format!(
+                    "{where_} claims ProvisionallyProven without test_safety"
+                ));
+            }
+        }
+        "Unproven"
+            if !entry.proof_ladder.is_empty() => {
+                v.push(format!(
+                    "{where_} is Unproven but carries a non-empty proof ladder"
+                ));
+            }
+        _ => {}
+    }
+}
+
+fn check_fixtures(entry: &Entry, e: &Value, where_: &str, v: &mut Vec<String>) {
+    let ob = entry.fixture_obligation.as_str();
+    if !FIXTURE_OBLIGATIONS.contains(&ob) {
+        v.push(format!(
+            "{where_}.fixture_obligation {ob:?} is not one of {FIXTURE_OBLIGATIONS:?}"
+        ));
+    }
+    if ob == "FixtureDebt" && !is_truthy(&e["fixture_debt_ref"]) {
+        v.push(format!("{where_} is FixtureDebt without a fixture_debt_ref"));
+    }
+    if ob == "Fixtures" {
+        let has_silence = is_truthy(&e["fixtures"]["silence"]);
+        let has_firing = is_truthy(&e["fixtures"]["firing"]);
+        if !has_silence || !has_firing {
+            v.push(format!("{where_} is Fixtures without a silence/firing pair"));
+        }
+    }
+}
+
+impl ValidationCounts {
+    fn inspect(&mut self, e: &Value, where_: &str, v: &mut Vec<String>) -> Result<(), String> {
+        validate_field_types(e, where_)?;
         let entry: Entry = match serde_json::from_value(e.clone()) {
             Ok(entry) => entry,
             Err(err) => {
                 v.push(format!("{where_} is malformed: {err}"));
-                continue;
+                return Ok(());
             }
         };
-
-        // Evidence has the same object-or-null shape in every provenance tier.
-        // Do not let malformed evidence count towards a derived summary.
-        if !entry.evidence.is_null() && !entry.evidence.is_object() {
-            v.push(format!("{where_}.evidence must be an object or null"));
-            continue;
-        }
 
         // A fabricated label, a current-v3-only label, or duplicate identity
         // is never a schema-v2 test and cannot mint a covered cell.
@@ -282,27 +347,27 @@ pub fn validate_with_cells(doc: &Value) -> Result<(Vec<String>, i64), String> {
             || entry.test_id.test_name.trim().is_empty()
         {
             v.push(format!("{where_}.test_id must have a module_path and test_name"));
-            continue;
+            return Ok(());
         }
         let id = (entry.test_id.module_path.clone(), entry.test_id.test_name.clone(),
             entry.test_id.line_number);
-        if !seen_test_ids.insert(id) {
+        if !self.seen_test_ids.insert(id) {
             v.push(format!("{where_}.test_id duplicates an earlier entry"));
-            continue;
+            return Ok(());
         }
         let taxonomy = taxonomy_v2();
         if !taxonomy.categories.iter().any(|c| c == &entry.category) {
             v.push(format!("{where_}.category {} is not a schema-v2 category", e["category"]));
-            continue;
+            return Ok(());
         }
         if !taxonomy.aspects.iter().any(|a| a == &entry.aspect) {
             v.push(format!("{where_}.aspect {} is not a schema-v2 aspect", e["aspect"]));
-            continue;
+            return Ok(());
         }
 
         let tier = entry.provenance.as_str();
         if let Some(pos) = TIERS.iter().position(|t| *t == tier) {
-            tier_counts[pos] += 1;
+            self.tiers[pos] += 1;
         } else {
             v.push(format!("{where_}.provenance {tier:?} is not one of {TIERS:?}"));
         }
@@ -312,159 +377,95 @@ pub fn validate_with_cells(doc: &Value) -> Result<(Vec<String>, i64), String> {
             v.push(format!(
                 "{where_}.result.outcome {outcome:?} is not one of {OUTCOMES:?}"
             ));
-            continue;
+            return Ok(());
         }
 
-        // Tier honesty: the evidence a tier claims must be present.
-        match tier {
-            "ActuallyProven" => {
-                if entry.proof_ladder.is_empty() {
-                    v.push(format!("{where_} claims ActuallyProven with an empty proof ladder"));
-                }
-                for (j, rung) in entry.proof_ladder.iter().enumerate() {
-                    if rung.theorem.as_deref().unwrap_or("").trim().is_empty() {
-                        v.push(format!("{where_}.proof_ladder[{j}] has no cited theorem"));
-                    }
-                    if rung.statement.trim().is_empty() {
-                        v.push(format!(
-                            "{where_}.proof_ladder[{j}] has no stated proposition"
-                        ));
-                    }
-                }
-            }
-            "ProvisionallyProven" => {
-                if !is_truthy(&entry.evidence["framework_safety"]) {
-                    v.push(format!(
-                        "{where_} claims ProvisionallyProven without framework_safety"
-                    ));
-                }
-                if !is_truthy(&entry.evidence["test_safety"]) {
-                    v.push(format!(
-                        "{where_} claims ProvisionallyProven without test_safety"
-                    ));
-                }
-            }
-            "Unproven"
-                if !entry.proof_ladder.is_empty() => {
-                    v.push(format!(
-                        "{where_} is Unproven but carries a non-empty proof ladder"
-                    ));
-                }
-            _ => {}
-        }
-
-        // Fixture doctrine: every test states its position; debt is named.
-        let ob = entry.fixture_obligation.as_str();
-        if !FIXTURE_OBLIGATIONS.contains(&ob) {
-            v.push(format!(
-                "{where_}.fixture_obligation {ob:?} is not one of {FIXTURE_OBLIGATIONS:?}"
-            ));
-        }
-        if ob == "FixtureDebt" && !is_truthy(&e["fixture_debt_ref"]) {
-            v.push(format!("{where_} is FixtureDebt without a fixture_debt_ref"));
-        }
-        if ob == "Fixtures" {
-            let has_silence = is_truthy(&e["fixtures"]["silence"]);
-            let has_firing = is_truthy(&e["fixtures"]["firing"]);
-            if !has_silence || !has_firing {
-                v.push(format!("{where_} is Fixtures without a silence/firing pair"));
-            }
-        }
+        check_tier_evidence(&entry, where_, v);
+        check_fixtures(&entry, e, where_, v);
 
         // Counting: debt-marked entries are not tests in any ledger.
-        if ob == "FixtureDebt" {
-            debt += 1;
-            continue;
+        if entry.fixture_obligation == "FixtureDebt" {
+            self.debt += 1;
+            return Ok(());
         }
         match outcome {
             "passed" => {
-                passed += 1;
+                self.passed += 1;
                 if let Some(c) = entry.cell() {
-                    passed_cells.insert(c);
+                    self.cells.insert(c);
                 }
             }
-            "failed" => failed += 1,
-            "error" => errored += 1,
-            _ => skipped += 1,
+            "failed" => self.failed += 1,
+            "error" => self.errored += 1,
+            _ => self.skipped += 1,
         }
+        Ok(())
     }
 
-    let summary = match doc.get("summary") {
-        Some(s) if s.is_object() => s,
-        _ => {
-            v.push("report has no summary object".to_string());
-            return Ok((v, passed_cells.len() as i64));
-        }
-    };
-    let get = |key: &str| summary.get(key).and_then(Value::as_i64);
-    let shown = |key: &str| match summary.get(key) {
-        None | Some(Value::Null) => "None".to_string(),
-        Some(Value::Bool(b)) => (if *b { "True" } else { "False" }).to_string(),
-        Some(Value::String(s)) => format!("'{s}'"),
-        Some(other) => other.to_string(),
-    };
+    fn check_summary(&self, summary: &Value, entry_count: i64, v: &mut Vec<String>) {
+        let get = |key: &str| summary.get(key).and_then(Value::as_i64);
+        let shown = |key: &str| match summary.get(key) {
+            None | Some(Value::Null) => "None".to_string(),
+            Some(Value::Bool(b)) => (if *b { "True" } else { "False" }).to_string(),
+            Some(Value::String(s)) => format!("'{s}'"),
+            Some(other) => other.to_string(),
+        };
 
-    for key in ["covered_cells", "passed", "failed", "errors", "skipped",
-                "total", "lattice_covered", "cat_aspect_cells", "actually_proven",
-                "provisionally_proven", "unproven"] {
-        if !get(key).is_some_and(|value| value >= 0) {
-            v.push(format!("summary.{key} must be a non-negative integer"));
+        for key in ["covered_cells", "passed", "failed", "errors", "skipped",
+                    "total", "lattice_covered", "cat_aspect_cells", "actually_proven",
+                    "provisionally_proven", "unproven"] {
+            if !get(key).is_some_and(|value| value >= 0) {
+                v.push(format!("summary.{key} must be a non-negative integer"));
+            }
         }
-    }
 
-    let derived = passed_cells.len() as i64;
-    if get("cat_aspect_cells") != Some(LATTICE_CELLS) {
-        v.push(format!("summary.cat_aspect_cells must be {LATTICE_CELLS} for schema-v2, got {:?}",
-            get("cat_aspect_cells")));
-    }
-    if get("covered_cells") != Some(derived) {
-        v.push(format!(
-            "summary.covered_cells={} but only {derived} (category x aspect) cell(s) are \
-             backed by an entry that ran and passed",
-            shown("covered_cells")
-        ));
-    }
-    if get("passed") != Some(passed) {
-        v.push(format!(
-            "summary.passed={} but {passed} passed",
-            shown("passed")
-        ));
-    }
-    if get("failed") != Some(failed) {
-        v.push(format!("summary.failed={} but {failed} failed", shown("failed")));
-    }
-    if get("errors") != Some(errored) {
-        v.push(format!("summary.errors={} but {errored} errored", shown("errors")));
-    }
-    if get("skipped") != Some(skipped) {
-        v.push(format!("summary.skipped={} but {skipped} skipped", shown("skipped")));
-    }
-    if get("total") != Some(entries.len() as i64 - debt) {
-        v.push(format!(
-            "summary.total={} but {} non-debt entries (debt-marked entries are not counted)",
-            shown("total"),
-            entries.len() as i64 - debt
-        ));
-    }
-    for (pos, tier) in TIERS.iter().enumerate() {
-        if get(summary_key(tier)) != Some(tier_counts[pos]) {
+        let derived = self.cells.len() as i64;
+        if get("cat_aspect_cells") != Some(LATTICE_CELLS) {
+            v.push(format!("summary.cat_aspect_cells must be {LATTICE_CELLS} for schema-v2, got {:?}",
+                get("cat_aspect_cells")));
+        }
+        if get("covered_cells") != Some(derived) {
             v.push(format!(
-                "summary.{}={} but {}",
-                summary_key(tier),
-                shown(summary_key(tier)),
-                tier_counts[pos]
+                "summary.covered_cells={} but only {derived} (category x aspect) cell(s) are \
+                 backed by an entry that ran and passed",
+                shown("covered_cells")
+            ));
+        }
+        for (key, count, description) in [
+            ("passed", self.passed, "passed"),
+            ("failed", self.failed, "failed"),
+            ("errors", self.errored, "errored"),
+            ("skipped", self.skipped, "skipped"),
+        ] {
+            if get(key) != Some(count) {
+                v.push(format!("summary.{key}={} but {count} {description}", shown(key)));
+            }
+        }
+        if get("total") != Some(entry_count - self.debt) {
+            v.push(format!(
+                "summary.total={} but {} non-debt entries (debt-marked entries are not counted)",
+                shown("total"),
+                entry_count - self.debt
+            ));
+        }
+        for (pos, tier) in TIERS.iter().enumerate() {
+            if get(summary_key(tier)) != Some(self.tiers[pos]) {
+                v.push(format!(
+                    "summary.{}={} but {}",
+                    summary_key(tier),
+                    shown(summary_key(tier)),
+                    self.tiers[pos]
+                ));
+            }
+        }
+
+        if get("lattice_covered") != Some(derived) {
+            v.push(format!(
+                "summary.lattice_covered={} but only {derived} cell(s) are backed by an entry that ran and passed",
+                shown("lattice_covered")
             ));
         }
     }
-
-    if get("lattice_covered") != Some(derived) {
-        v.push(format!(
-            "summary.lattice_covered={} but only {derived} cell(s) are backed by an entry that ran and passed",
-            shown("lattice_covered")
-        ));
-    }
-
-    Ok((v, derived))
 }
 
 /// Derive the summary from the entries alone. Nothing is read out of the
