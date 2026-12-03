@@ -28,7 +28,7 @@ mkdir -p "$TMP/comment-only"
 cat > "$TMP/comment-only/FixtureA.idr" <<'IDR'
 module FixtureA
 
-%default total
+{- leading comment -}%default{- separator -}total
 
 -- the compiler diagnostic quotes "believe_me" verbatim here
 ||| docs may cite assert_total, assert_smaller, %partial, unsafePerformIO,
@@ -58,7 +58,7 @@ foo = believe_me 42
 bar : Nat
 bar = ?myHole
 
-{- A quoted "{-" inside a comment does not open another comment. -}
+{--- A quoted "{-" and a nested {--- note -} are documentation. -}
 baz : Nat
 baz = assert_total 3
 IDR

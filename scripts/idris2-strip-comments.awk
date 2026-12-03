@@ -52,8 +52,11 @@ BEGIN {
         if (substr(line, i + 1, 1) != "}") break
       }
       if (substr(line, i, 2) == "{-") {
-        depth++          # Idris2 block comments nest
+        depth++
         i += 2
+        while (substr(line, i, 1) == "-") i++
+        # singleBrace in the Idris lexer accepts a nested empty block.
+        if (substr(line, i, 1) == "}") { depth--; i++ }
       } else if (substr(line, i, 2) == "-}") {
         depth--
         i += 2
@@ -78,7 +81,14 @@ BEGIN {
     # code state
     if (out ~ /^[[:space:]]*$/ && substr(line, i, 3) == "|||") break  # doc comment line
     two = substr(line, i, 2)
-    if (two == "{-") { out = out " "; state = "block"; depth = 1; i += 2; continue }
+    if (two == "{-") {
+      if (out ~ /[^[:space:]]$/) out = out " "
+      state = "block"
+      depth = 1
+      i += 2
+      while (substr(line, i, 1) == "-") i++
+      continue
+    }
     if (two == "--") break                                            # line comment
     c = substr(line, i, 1)
     if (c == "\"") { state = "string"; out = out c; i++; continue }
