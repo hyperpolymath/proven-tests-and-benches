@@ -74,6 +74,9 @@ jobs:
       # --- Cheap gates first: these need no toolchain, so drift and escape
       # --- hatches fail in seconds rather than after a 15-minute bootstrap.
 
+      - name: Check the notification egress policy
+        run: bash scripts/test/notification-egress.test.sh
+
       - name: Check toolchain pins agree
         run: bash scripts/check-toolchain-pins.sh
 

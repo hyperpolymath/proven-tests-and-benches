@@ -58,6 +58,7 @@ jobs:
         run: |
           systemctl is-active --quiet agent.service
           grep -qxF Initialized /home/agent/agent.status
+          jq -e '.egress_policy == "block"' /home/agent/agent.json > /dev/null
       - name: Send push notification email
         uses: hyperpolymath/smtp-notify-action@e384daf6167a7a7567642d6a62060106244d2413 # v0.5.1
         with:
