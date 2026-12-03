@@ -40,6 +40,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # D131. The release download redirects to the asset host. The sender
+      # uses implicit TLS on port 465 when SMTP_PORT is unset.
+      - name: Restrict outbound connections
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          disable-telemetry: true
+          disable-sudo-and-containers: true
+          allowed-endpoints: >-
+            github.com:443
+            release-assets.githubusercontent.com:443
+            ${{ secrets.SMTP_HOST }}:${{ secrets.SMTP_PORT || '465' }}
+      # The action can finish successfully when agent installation is skipped.
+      # Check readiness before providing the sender with credentials.
+      - name: Require outbound filtering
+        run: |
+          systemctl is-active --quiet agent.service
+          grep -qxF Initialized /home/agent/agent.status
       - name: Send push notification email
         uses: hyperpolymath/smtp-notify-action@e384daf6167a7a7567642d6a62060106244d2413 # v0.5.1
         with:
