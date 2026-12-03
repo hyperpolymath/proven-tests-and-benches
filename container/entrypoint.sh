@@ -54,10 +54,6 @@ fi
 # Replace the entrypoint shell with the application process so that
 # signals are delivered directly and PID 1 is the application.
 #
-# TODO: Replace the command below with your application binary.
-# Examples:
-#   exec /app/{{SERVICE_NAME}}
-#   exec /app/release/bin/{{SERVICE_NAME}} start
-#   exec /app/{{SERVICE_NAME}} serve --host "${APP_HOST}" --port "${APP_PORT}"
+# Containerfile supplies the default executable. A runtime command overrides it.
 
 exec "$@"

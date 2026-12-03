@@ -46,21 +46,19 @@ for arg in "$@"; do
 done
 
 # ── resolve the commit and repository ───────────────────────────────────────
-if [ -z "$SHA" ]; then
+if [[ -z "$SHA" ]]; then
   SHA="$(git rev-parse HEAD 2>/dev/null)" || { echo "not a git repo and no --sha given" >&2; exit 2; }
 fi
 
-if [ -z "$REPO" ]; then
-  if command -v gh >/dev/null 2>&1; then
-    REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
-  fi
+if [[ -z "$REPO" ]] && command -v gh >/dev/null 2>&1; then
+  REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
 fi
-if [ -z "$REPO" ]; then
+if [[ -z "$REPO" ]]; then
   # Fall back to parsing the origin remote (handles git@host:O/R.git and https://host/O/R.git)
   url="$(git config --get remote.origin.url 2>/dev/null || true)"
   REPO="$(printf '%s' "$url" | sed -E 's#^(git@|ssh://git@|https?://)[^/:]+[:/]##; s#\.git$##')"
 fi
-if [ -z "$REPO" ]; then
+if [[ -z "$REPO" ]]; then
   echo "could not determine owner/repo; pass --repo=OWNER/NAME" >&2; exit 2
 fi
 
@@ -81,12 +79,12 @@ echo "verdict: $STATE"
 # ── publish the verdict as a GitHub commit status ───────────────────────────
 post_args=(api --method POST "repos/$REPO/statuses/$SHA"
            -f "state=$STATE" -f "context=$CONTEXT" -f "description=$DESC")
-[ -n "$TARGET_URL" ] && post_args+=(-f "target_url=$TARGET_URL")
+[[ -n "$TARGET_URL" ]] && post_args+=(-f "target_url=$TARGET_URL")
 post_args+=(--jq .url)
 
-if [ "$DRY_RUN" = "1" ]; then
+if [[ "$DRY_RUN" = "1" ]]; then
   echo "[dry-run] gh ${post_args[*]}"
-  [ "$STATE" = "success" ] && exit 0 || exit 1
+  [[ "$STATE" = "success" ]] && exit 0 || exit 1
 fi
 
 if ! command -v gh >/dev/null 2>&1; then
@@ -101,4 +99,4 @@ else
   exit 2
 fi
 
-[ "$STATE" = "success" ] && exit 0 || exit 1
+[[ "$STATE" = "success" ]] && exit 0 || exit 1

@@ -5,26 +5,20 @@
 # Base: Chainguard Wolfi (minimal, supply-chain-secure)
 # Build: podman build -t {{PROJECT_NAME}}-dev -f .devcontainer/Containerfile .
 
-FROM cgr.dev/chainguard/wolfi-base:latest
+FROM cgr.dev/chainguard/wolfi-base@sha256:2e22ccbdda930c47e6b315a6a41a7480c595fc0a0ddfadda0fad58b1edb86e54
 
-# Install common development tools
-RUN apk update && apk add --no-cache \
-    bash \
-    curl \
-    git \
-    openssh-client \
-    ca-certificates \
-    build-base \
-    posix-libc-utils \
-    shadow \
-    && rm -rf /var/cache/apk/*
-
-# Create non-root dev user (matches devcontainer.json remoteUser)
-# Idempotent WITHOUT `|| true` (DEBT C-4): the estate bans that gate shape
-# because it also swallows "command not found" — on this Wolfi base, groupadd
-# may not exist at all, and that must fail loudly, not silently.
-RUN getent group nonroot >/dev/null 2>&1 || groupadd -g 1000 nonroot
-RUN id -u nonroot >/dev/null 2>&1 || useradd -m -u 1000 -g 1000 -s /bin/bash nonroot
+# Install development tools and provision the devcontainer.json remoteUser.
+RUN apk add --no-cache \
+      bash \
+      build-base \
+      ca-certificates \
+      curl \
+      git \
+      openssh-client \
+      posix-libc-utils \
+      shadow \
+    && { getent group nonroot >/dev/null || groupadd -g 1000 nonroot; } \
+    && { id -u nonroot >/dev/null 2>&1 || useradd -m -u 1000 -g nonroot -s /bin/bash nonroot; }
 
 # Set workspace directory
 WORKDIR /workspaces/{{PROJECT_NAME}}

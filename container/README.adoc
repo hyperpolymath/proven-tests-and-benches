@@ -41,8 +41,8 @@ All files use `{{PLACEHOLDER}}` tokens that are replaced by `just container-init
   for your own stack. Not used directly by any tooling.
 
 | `Containerfile`
-| Multi-stage OCI container build specification. Stage 1 builds the
-  application; Stage 2 produces a minimal runtime image on
+| Multi-stage OCI container build specification. Stage 1 accepts the
+  service executable built by the consuming project. Stage 2 packages it on
   `cgr.dev/chainguard/wolfi-base`. Uses Podman (never Docker).
 
 | `manifest.toml`
@@ -172,14 +172,12 @@ k9-svc deploy container/deploy.k9.ncl --env production
 
 == Base Images
 
-All Containerfiles use Chainguard Wolfi base images:
-
-* **Builder stage:** `cgr.dev/chainguard/wolfi-base:latest`
-* **Runtime stage:** `cgr.dev/chainguard/wolfi-base:latest` (or
-  `cgr.dev/chainguard/static:latest` for statically-linked binaries)
-
-Chainguard images are minimal, CVE-free, and rebuilt daily. They use the
-`apk` package manager (Alpine-compatible).
+The artifact stage accepts the prebuilt Linux executable at
+`dist/{{SERVICE_NAME}}`. A consuming project can pass
+`--build-arg SERVICE_BINARY=path/to/binary` to select another file in the
+build context. The runtime copies it to `/app/service`, runs as `appuser`,
+and probes `/health` on the configured port. The Wolfi runtime image is
+pinned by its multi-platform manifest digest in `Containerfile`.
 
 == Container Runtime
 

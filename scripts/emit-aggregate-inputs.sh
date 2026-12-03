@@ -21,7 +21,7 @@ set -euo pipefail
 REPORT="${1:-build/report/proven-tests-report.json}"
 PANIC_ATTACK="${2:-panic-attack}"
 
-if [ ! -f "$REPORT" ]; then
+if [[ ! -f "$REPORT" ]]; then
   echo "error: run report not found: $REPORT" >&2
   echo "  run: ./build/exec/proven-tests --report $REPORT" >&2
   exit 2
@@ -44,7 +44,7 @@ extract_ladder_files() {
 
 mapfile -t LADDER_FILES < <(extract_ladder_files)
 
-if [ "${#LADDER_FILES[@]}" -eq 0 ]; then
+if [[ "${#LADDER_FILES[@]}" -eq 0 ]]; then
   echo "no Actually-Proven proof-ladder files cited in $REPORT — nothing to aggregate"
   exit 0
 fi

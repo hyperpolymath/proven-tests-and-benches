@@ -71,13 +71,13 @@ mkdir -p build/report
 # so the headline evidence for the grade had never been produced. The default
 # now searches the places a sibling checkout actually lives; an explicit
 # PROVEN_ROOT still wins.
-if [ -z "${PROVEN_ROOT:-}" ]; then
+if [[ -z "${PROVEN_ROOT:-}" ]]; then
   for candidate in \
     "$(dirname "$PWD")/proven" \
     "$PWD/../proven" \
     "$HOME/developer/hyper-repos/CORE/proven"
   do
-    if [ -f "$candidate/MODULE-STATUS.txt" ]; then
+    if [[ -f "$candidate/MODULE-STATUS.txt" ]]; then
       PROVEN_ROOT="$candidate"
       break
     fi
@@ -85,7 +85,7 @@ if [ -z "${PROVEN_ROOT:-}" ]; then
 fi
 PROVEN_ROOT="${PROVEN_ROOT:-/nonexistent}"
 
-if [ -f "$PROVEN_ROOT/MODULE-STATUS.txt" ]; then
+if [[ -f "$PROVEN_ROOT/MODULE-STATUS.txt" ]]; then
   echo "--- building proven subject report ---"
   idris2 --build integrations/proven/proven-subject.ipkg
   echo "--- running proven subject report (PROVEN_ROOT=$PROVEN_ROOT) ---"
@@ -104,10 +104,10 @@ fi
 # whenever the proven checkout found above is a git clone holding the pinned
 # commit, and says so loudly when it does not.
 proven_pin=""
-if [ -f integrations/proven/PROVEN_PIN ]; then
+if [[ -f integrations/proven/PROVEN_PIN ]]; then
   proven_pin="$(tr -d '[:space:]' < integrations/proven/PROVEN_PIN)"
 fi
-if [ -n "$proven_pin" ] && git -C "$PROVEN_ROOT" cat-file -e "${proven_pin}^{commit}" 2>/dev/null; then
+if [[ -n "$proven_pin" ]] && git -C "$PROVEN_ROOT" cat-file -e "${proven_pin}^{commit}" 2>/dev/null; then
   echo "--- proving proven's vector-clock laws at $proven_pin ---"
   bash scripts/prove-proven-ordering.sh "$PROVEN_ROOT"
 else

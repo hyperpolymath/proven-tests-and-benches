@@ -27,7 +27,7 @@
 # self-hosted use. To run it anyway, set WIRE_ZERO_MINUTE_I_UNDERSTAND=1 and
 # update the required contexts below to the CURRENT gating set first.
 # ============================================================================
-if [ "${WIRE_ZERO_MINUTE_I_UNDERSTAND:-0}" != "1" ]; then
+if [[ "${WIRE_ZERO_MINUTE_I_UNDERSTAND:-0}" != "1" ]]; then
   echo "REFUSED: scripts/wire-zero-minute-gate.sh is superseded and would weaken" >&2
   echo "         branch protection (see DEBT.adoc I-2 and the header above)." >&2
   exit 2
@@ -53,17 +53,17 @@ done
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
-if [ -z "$REPO" ] && command -v gh >/dev/null 2>&1; then
+if [[ -z "$REPO" ]] && command -v gh >/dev/null 2>&1; then
   REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
 fi
-[ -z "$REPO" ] && { echo "could not determine repo; pass --repo=OWNER/NAME" >&2; exit 2; }
+[[ -z "$REPO" ]] && { echo "could not determine repo; pass --repo=OWNER/NAME" >&2; exit 2; }
 
 echo "== wiring zero-minute gate :: repo=$REPO branch=$BRANCH context=$CONTEXT =="
 
 # Step 1 — run the checks on owned compute and post the verdict as a commit status.
 echo "-- step 1: post owned-compute verdict --"
 gate_args=(--repo="$REPO" --context="$CONTEXT")
-[ "$DRY_RUN" = 1 ] && gate_args+=(--dry-run)
+[[ "$DRY_RUN" = 1 ]] && gate_args+=(--dry-run)
 bash "$here/owned-compute-gate.sh" "${gate_args[@]}" \
   || echo "(note: verdict was not green — the status was still posted as failure)"
 
@@ -78,7 +78,7 @@ read -r -d '' BODY <<JSON || true
 }
 JSON
 
-if [ "$DRY_RUN" = 1 ]; then
+if [[ "$DRY_RUN" = 1 ]]; then
   echo "[dry-run] gh api -X PUT repos/$REPO/branches/$BRANCH/protection --input - <<<"
   printf '%s\n' "$BODY"
   exit 0
