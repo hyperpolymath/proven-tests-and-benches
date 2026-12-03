@@ -54,8 +54,15 @@ pub fn emit(input: &Value) -> Result<Value, EmitError> {
         .ok_or_else(|| EmitError::NoCheck("input has no 'tests' array".into()))?;
 
     let bad = |m: String| Err(EmitError::Dishonest(m));
+    if doc
+        .get("cat_aspect_cells")
+        .is_some_and(|value| value.as_i64() != Some(crate::LATTICE_CELLS))
+    {
+        return bad(format!("schema-v2 requires cat_aspect_cells={}", crate::LATTICE_CELLS));
+    }
     let mut entries: Vec<Value> = Vec::new();
     let mut covered: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut identities = BTreeSet::new();
     let (mut passed, mut failed, mut errored, mut skipped) = (0i64, 0i64, 0i64, 0i64);
     let (mut t_prov, mut t_unproven, mut debt) = (0i64, 0i64, 0i64);
 
@@ -104,17 +111,26 @@ pub fn emit(input: &Value) -> Result<Value, EmitError> {
         }
 
         let mut entry = Map::new();
-        for field in ["category", "aspect"] {
-            if t.get(field).is_some_and(|v| !v.is_string() && !v.is_null()) {
-                return bad(format!("{w}.{field} must be a string or null"));
-            }
+        let category = str_of(t, "category").unwrap_or_default();
+        let aspect = str_of(t, "aspect").unwrap_or_default();
+        if !crate::valid_v2_cell(category, aspect) {
+            return bad(format!("{w} has an unrecognised schema-v2 category or aspect"));
+        }
+        let module = str_of(t, "module").unwrap_or_default();
+        let name = str_of(t, "name").unwrap_or_default();
+        let line = int_of(t.get("line"))?;
+        if module.trim().is_empty() || name.trim().is_empty() {
+            return bad(format!("{w} has an invalid test identity"));
+        }
+        if !identities.insert((module, name, line)) {
+            return bad(format!("{w} duplicates a previously emitted test identity"));
         }
         entry.insert(
             "test_id".into(),
             json!({
-                "module_path": t.get("module").cloned().unwrap_or(json!("")),
-                "test_name": t.get("name").cloned().unwrap_or(json!("")),
-                "line_number": int_of(t.get("line"))?,
+                "module_path": module,
+                "test_name": name,
+                "line_number": line,
             }),
         );
         entry.insert("category".into(), t.get("category").cloned().unwrap_or(Value::Null));
@@ -149,10 +165,8 @@ pub fn emit(input: &Value) -> Result<Value, EmitError> {
                 "error" => errored += 1,
                 _ => skipped += 1,
             }
-            if outcome == "passed" && truthy(t.get("category")) && truthy(t.get("aspect")) {
-                if let (Some(c), Some(a)) = (str_of(t, "category"), str_of(t, "aspect")) {
-                    covered.insert((c.to_string(), a.to_string()));
-                }
+            if outcome == "passed" {
+                covered.insert((category.to_owned(), aspect.to_owned()));
             }
         }
         entries.push(Value::Object(entry));
@@ -169,7 +183,7 @@ pub fn emit(input: &Value) -> Result<Value, EmitError> {
             "total": entries.len() as i64 - debt,
             "actually_proven": 0, "provisionally_proven": t_prov, "unproven": t_unproven,
             "covered_cells": cells,
-            "cat_aspect_cells": doc.get("cat_aspect_cells").cloned().unwrap_or(json!(crate::LATTICE_CELLS)),
+            "cat_aspect_cells": crate::LATTICE_CELLS,
             "lattice_covered": cells,
         },
         "entries": entries,
