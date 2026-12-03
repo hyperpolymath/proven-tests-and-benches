@@ -20,9 +20,7 @@ permissions:
 
 jobs:
   mirror:
-    uses: metadatastician/standards/.github/workflows/mirror-reusable.yml@75bd5994470661a099df562d6d5ad2fe744dbd66
-    # Explicit secrets map, not `secrets: inherit`: the callee
-    # (standards@75bd599) declares exactly these seven forge keys, all optional.
+    uses: metadatastician/standards/.github/workflows/mirror-reusable.yml@eed16d38ad481cca9a93b5d2a89efe29bf40015f
     secrets:
       GITLAB_SSH_KEY: ${{ secrets.GITLAB_SSH_KEY }}
       BITBUCKET_SSH_KEY: ${{ secrets.BITBUCKET_SSH_KEY }}
@@ -31,6 +29,9 @@ jobs:
       DISROOT_SSH_KEY: ${{ secrets.DISROOT_SSH_KEY }}
       GITEA_SSH_KEY: ${{ secrets.GITEA_SSH_KEY }}
       RADICLE_KEY: ${{ secrets.RADICLE_KEY }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_AGE_RECIPIENT: ${{ secrets.R2_AGE_RECIPIENT }}
     permissions:
       actions: read
       contents: read
