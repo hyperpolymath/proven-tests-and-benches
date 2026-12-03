@@ -247,6 +247,13 @@ jobs:
       # --- The actual gate ---
 
       - name: Build, test and benchmark
+        # The hosted workflow performs the proven steps itself in dedicated later
+        # steps (ordering laws at PROVEN_PIN: hard gate; subject grading: fetch is
+        # continue-on-error with a ::warning::). Declaring that here turns the
+        # ci-build.sh "not performed" exit into a named DELEGATED line; a local run
+        # does not set it and fails with exit 2 instead (scripts/not-performed.sh).
+        env:
+          CI_BUILD_DELEGATES_PROVEN: "1"
         run: bash scripts/ci-build.sh
 
       # Second doc-facts invocation: facts only a real run produces (suite pass
