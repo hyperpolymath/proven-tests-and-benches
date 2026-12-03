@@ -69,7 +69,7 @@ expect "2 check agrees with the derived summary" 0 "matches the entries" \
 
 # 3: negative control — schema v1 must still be refused.
 jq '.schema_version = 1' "$REPORT" > "$WORK/v1.json"
-expect "3 a schema_version 1 report is refused" 1 "schema_version" \
+expect "3 a schema_version 1 report is refused" 2 "schema_version" \
   "$EVIDENCE" emit "$WORK/v1.json" "$WORK/v1-out.json"
 
 # 4: negative control — the exact v1 defect (null coordinate) is refused.
