@@ -31,7 +31,7 @@ fi
 extract_ladder_files() {
   if command -v jq >/dev/null 2>&1; then
     jq -r '.entries[]
-             | select(.provenance == "Actually-Proven")
+             | select(.provenance == "ActuallyProven" or .provenance == "Actually-Proven")
              | .proof_ladder[].proof_file
              | select(. != null)' "$REPORT" | sort -u
   else

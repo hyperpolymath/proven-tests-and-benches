@@ -31,8 +31,11 @@ so a claimed-covered cell cannot be faked.
 * Three-tier classification: Actually-Proven, Provisionally-Proven, Unproven
   (see `docs/CHARACTERISTICS.adoc` for the evidence-spectrum philosophy:
   example → property → proof)
-* A 17-category × 14-aspect test taxonomy, traversed as a co-creation lattice
-  (`docs/ZIGZAG-REGIMEN.adoc`). This is the existing schema-v2 boundary.
+* A 17-category × 14-aspect × 4-proof-system test taxonomy, traversed as a
+  co-creation lattice (`docs/ZIGZAG-REGIMEN.adoc`). The estate grid is
+  18 categories × 14 aspects × 4 proof systems × 12 type levels (standards
+  `TOOLCHAIN-READINESS-GRADES.adoc`); the 17 × 14 = 238 cells below are the
+  existing schema-v2 boundary.
   The estate standard at revision `b8f60511e76c9015d86990317162dce653c92fe1`
   ratifies Type-Safe Tests as category 17 and Coupling / Drift-freedom as 18.
   Schema v2 does not represent category 18: its 238 cells must not be described
@@ -113,9 +116,10 @@ proven-tests-and-benches/
 ├── ARCHITECTURE.md           # structure + a standing list of known defects
 ├── AGENTS.md                 # read this before changing anything with an agent
 ├── src/ProvenTests/          # 33 modules: the framework
-│   ├── Types.idr             # evidence-carrying provenance (the core idea)
+│   ├── Types.idr             # provenance (the core idea); TestCategory ×17 and
+│   │                         # TestAspect ×14 enums live here, not in Taxonomy.idr
 │   ├── Classification.idr    # tier constructors and honest promotion
-│   ├── Taxonomy.idr          # 17 categories × 14 aspects × 12 kategoria levels
+│   ├── Taxonomy.idr          # KategoriaLevel L1–L12 + taxonomy utilities
 │   ├── Tropical.idr          # machine-checked min-plus semiring + max-plus (total proofs)
 │   ├── Zigzag.idr            # co-phase × actor × category × aspect lattice
 │   ├── Baton.idr             # cross-repo contract: coord + provenance + cost

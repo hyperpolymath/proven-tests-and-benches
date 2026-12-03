@@ -5,6 +5,11 @@
 #
 # The honesty lint: fail if any proof escape hatch appears in Idris2 sources.
 #
+# COMMENT-AWARE since ptb#59: the scan runs over a comment-stripped mirror of
+# the tree (scripts/idris2-strip-comments.awk), so a banned token QUOTED in a
+# `--`, `|||` or `{- -}` comment does not fire, while a real use in code does.
+# Both arms are demonstrated by scripts/test-check-escape-hatches.sh.
+#
 # WHY THIS IS A SCRIPT AND NOT TWO COPIES OF A GREP
 # -------------------------------------------------
 # Until 2026-08-07 this check existed twice — once in `Justfile:lint` and once
@@ -21,7 +26,15 @@
 
 set -uo pipefail
 
-SCOPE=(src tests benchmarks integrations templates corpus)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STRIP_AWK="$SCRIPT_DIR/idris2-strip-comments.awk"
+
+if [ "$#" -gt 0 ]; then
+  # Test hook: scripts/test-check-escape-hatches.sh scans fixture trees.
+  SCOPE=("$@")
+else
+  SCOPE=(src tests benchmarks integrations templates corpus)
+fi
 
 # Keep in lockstep with AGENTIC.a2ml `banned-proof-escape-hatches`.
 # `?hole` is matched as Idris2 hole syntax generally — `?` followed by an
@@ -65,25 +78,50 @@ if [ "$missing" -ne 0 ]; then
   exit 2
 fi
 
-echo "Scanning for proof escape hatches in: ${SCOPE[*]}"
+if [ ! -r "$STRIP_AWK" ]; then
+  echo "FAIL: NO SCAN WAS PERFORMED — comment stripper '$STRIP_AWK' is missing." >&2
+  exit 2
+fi
+
+echo "Scanning for proof escape hatches in: ${SCOPE[*]} (comments stripped)"
+
+# Build a comment-stripped mirror of the scope so that a banned token quoted
+# in a comment cannot fire while a real use still does (ptb#59). Line numbers
+# are preserved by the stripper, so findings map 1:1 back to the sources.
+MIRROR="$(mktemp -d)"
+trap 'rm -rf "$MIRROR"' EXIT
+for dir in "${SCOPE[@]}"; do
+  while IFS= read -r f; do
+    dest="$MIRROR/$f"
+    mkdir -p "$(dirname "$dest")"
+    awk -f "$STRIP_AWK" "$f" > "$dest"
+  done < <(find "$dir" -name '*.idr' -type f)
+done
+
+# Report a finding with the mirror prefix removed so output names real paths.
+report() {
+  sed "s|^$MIRROR/||"
+}
 
 hits=0
 
-if grep -rnE "$LITERAL_PATTERNS" "${SCOPE[@]}" --include="*.idr"; then
+if grep -rnE "$LITERAL_PATTERNS" "$MIRROR" --include="*.idr" | report; then
   hits=1
 fi
 
-if grep -rnE "$HOLE_PATTERN" "${SCOPE[@]}" --include="*.idr"; then
+if grep -rnE "$HOLE_PATTERN" "$MIRROR" --include="*.idr" | report; then
   hits=1
 fi
 
-if grep -rnE "$PARTIAL_DECL" "${SCOPE[@]}" --include="*.idr"; then
+if grep -rnE "$PARTIAL_DECL" "$MIRROR" --include="*.idr" | report; then
   hits=1
 fi
 
-# Each `covering` line names the function declared on the next line.
+# Each `covering` line names the function declared on the next line (read from
+# the stripped mirror, so a commented-out declaration does not count).
 while IFS=: read -r f ln _; do
-  name=$(sed -n "$((ln + 1))p" "$f" | sed -E 's/^[[:space:]]*([^[:space:]:]+).*/\1/')
+  f=${f#"$MIRROR"/}
+  name=$(sed -n "$((ln + 1))p" "$MIRROR/$f" | sed -E 's/^[[:space:]]*([^[:space:]:]+).*/\1/')
   allowed=0
   for pair in "${COVERING_ALLOWED[@]}"; do
     [ "$pair" = "$f:$name" ] && allowed=1
@@ -92,17 +130,19 @@ while IFS=: read -r f ln _; do
     echo "$f:$ln: covering $name is not on the I/O allowlist"
     hits=1
   fi
-done < <(grep -rnE "$COVERING_DECL" "${SCOPE[@]}" --include="*.idr")
+done < <(grep -rnE "$COVERING_DECL" "$MIRROR" --include="*.idr")
 
 # Every Idris2 file must declare `%default total`, so a new function is total
 # unless it says otherwise. Without this, a file that omits the pragma is
-# silently `covering`, and nothing above would notice.
+# silently `covering`, and nothing above would notice. Checked on the stripped
+# mirror: a pragma that exists only inside a comment is not in effect.
 while IFS= read -r f; do
+  rel=${f#"$MIRROR"/}
   if ! grep -qE '^%default total([[:space:]]|$)' "$f"; then
-    echo "$f: missing '%default total'"
+    echo "$rel: missing '%default total'"
     hits=1
   fi
-done < <(find "${SCOPE[@]}" -name '*.idr' -type f)
+done < <(find "$MIRROR" -name '*.idr' -type f)
 
 if [ "$hits" -ne 0 ]; then
   echo
@@ -112,6 +152,8 @@ if [ "$hits" -ne 0 ]; then
   echo "              covering outside the I/O allowlist,"
   echo "              unsafePerformIO, idris_crash, and hole syntax (?name)."
   echo "      Required: '%default total' in every .idr file."
+  echo "      (Comments are stripped before matching: quoting a banned token in"
+  echo "       a comment is documentation, not use — ptb#59.)"
   exit 1
 fi
 

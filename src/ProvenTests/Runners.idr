@@ -26,34 +26,35 @@ import Data.List
 
 --/ Test that the framework correctly classifies itself
 public export
-runSelfClassification : IO (TestMetadata, TestResult)
+runSelfClassification : IO (PlacedTest, TestResult)
 runSelfClassification =
   let expected = ProvisionallyProven
-      actual   = getProvenStatus provenTestsMetadata in
+      actual   = getProvenStatus provenTestsMetadata
+      -- Reflexive x Maintainability: the framework classifying itself, the same
+      -- cell as the `self-classification` lattice cell test.
+      placed   = MkPlaced provenTestsMetadata ReflexiveTest Maintainability in
   if actual == expected
-    then pure (provenTestsMetadata, Passed)
-    else pure (provenTestsMetadata, Failed "Self-classification mismatch")
+    then pure (placed, Passed)
+    else pure (placed, Failed "Self-classification mismatch")
 
 -- =============================================================================
 -- COMPREHENSIVE TEST SUITE
 -- =============================================================================
 
 --/ Pretty-print a single result line (with its lattice coordinate, if recorded)
-printResult : (TestMetadata, TestResult) -> IO ()
-printResult (meta, result) =
-  let coord = case (category meta, aspect meta) of
-                (Just c, Just a) => " {" ++ show c ++ "/" ++ show a ++ "}"
-                _                => ""
+printResult : (PlacedTest, TestResult) -> IO ()
+printResult (MkPlaced meta c a, result) =
+  let coord = " {" ++ show c ++ "/" ++ show a ++ "}"
   in putStrLn ("[" ++ show (getProvenStatus meta) ++ "] "
             ++ show (test_id meta) ++ coord ++ ": " ++ show result)
 
 --/ Whether a result counts as passed
-isPassed : (TestMetadata, TestResult) -> Bool
+isPassed : (PlacedTest, TestResult) -> Bool
 isPassed (_, Passed) = True
 isPassed _           = False
 
 --/ One-line pass/fail summary over a list of results
-summaryLine : List (TestMetadata, TestResult) -> String
+summaryLine : List (PlacedTest, TestResult) -> String
 summaryLine rs =
   let passed = length (filter isPassed rs) in
   let count = length rs in
@@ -79,18 +80,18 @@ summaryLine rs =
 --/ lattice cells. Coverage is derived only from cells that ran and passed.
 public export
 runComprehensiveSuiteData :
-     IO (Bool, List (TestMetadata, TestResult), List ZigzagCoord)
+     IO (Bool, List (PlacedTest, TestResult), List ZigzagCoord)
 runComprehensiveSuiteData = do
   self <- runSelfClassification
   cellResults <- runAllCells
-  let entries = self :: map (\(_, m, r) => (m, r)) cellResults
+  let entries = self :: map (\(MkCoord _ _ c a, m, r) => (MkPlaced m c a, r)) cellResults
   let covered = coveredFrom cellResults
   pure (all isPassed entries, entries, covered)
 
 --/ Render the human-readable run report: header, one line per result, the
 --/ pass/fail summary, and the derived category x aspect coverage map.
 public export
-printRunReport : List (TestMetadata, TestResult) -> List ZigzagCoord -> IO ()
+printRunReport : List (PlacedTest, TestResult) -> List ZigzagCoord -> IO ()
 printRunReport entries covered = do
   putStrLn "=== Proven-Tests Framework ==="
   putStrLn zigzagSummary
