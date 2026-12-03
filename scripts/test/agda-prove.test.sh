@@ -13,6 +13,17 @@ want false-claim-rejected         1 "$p" "$fx/false-claim"
 want doubtful-file-rejected       1 "$p" "$fx/doubtful"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 want no-sources-is-no-check       2 "$p" "$tmp"
+# Isolate the postulate from all other doubts. The clean source carries both
+# safety options, so rejection cannot be caused by a missing flag.
+cp "$fx/good/Good.agda" "$tmp/Good.agda" || exit 2
+printf '\npostulate Magic : Set\n' >> "$tmp/Good.agda" || exit 2
+want postulate-rejected 1 "$p" "$tmp/Good.agda"
+rc=0
+"$root/scripts/agda-doubt-check.sh" "$tmp/Good.agda" > "$tmp/doubts" 2>&1 || rc=$?
+if [[ "$rc" != 1 ]] || ! grep -qF '[postulate]' "$tmp/doubts"; then
+  cat "$tmp/doubts" >&2
+  exit 1
+fi
 # an exception with no real reason must itself be a violation
 # (isolated: the fixture is otherwise audit-clean, so only the short reason can fail it)
 printf 'Good.agda\tpostulate\tbad\n' > "$tmp/allow.tsv"

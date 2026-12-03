@@ -1,10 +1,11 @@
 -- SPDX-License-Identifier: MPL-2.0
--- NEGATIVE CONTROL for the doubt check: type-checks WITHOUT --safe, but uses a
--- postulate, TERMINATING pragma and type-in-type. Must be flagged.
+-- Negative control for termination checking. The self-test plants a separate
+-- postulate in a copy of the safe module so each defect is tested on its own.
 {-# OPTIONS --cubical-compatible #-}
 module Doubtful where
 
-postulate Magic : Set
+data Magic : Set where
+  magic : Magic
 
 {-# TERMINATING #-}
 loop : Magic → Magic
