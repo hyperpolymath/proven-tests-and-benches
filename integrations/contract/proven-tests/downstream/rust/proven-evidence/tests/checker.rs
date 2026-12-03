@@ -198,6 +198,34 @@ fn emitter_rejects_non_string_category() {
 }
 
 #[test]
+fn emitter_preserves_numeric_boundaries_without_saturating() {
+    use proven_evidence::emit::{emit, EmitError};
+
+    for (literal, expected) in [
+        ("1.9999999999999998", Some(1)),
+        ("-9223372036854775808.0", Some(i64::MIN)),
+        ("9223372036854775807", Some(i64::MAX)),
+        ("9223372036854775808", None),
+        ("1e20", None),
+        ("-1e20", None),
+    ] {
+        let mut doc = json!({"tests": [{"module": "m", "name": "n", "category": "Unit",
+            "aspect": "Functionality", "tier": "Unproven", "outcome": "passed",
+            "fixture_obligation": "CannotFailByDesign"}]});
+        doc["tests"][0]["duration_ms"] = serde_json::from_str(literal).unwrap();
+        let result = emit(&doc);
+        match expected {
+            Some(duration) => assert_eq!(
+                result.unwrap()["entries"][0]["duration_ms"],
+                json!(duration),
+                "{literal}"
+            ),
+            None => assert!(matches!(result, Err(EmitError::Dishonest(_))), "{literal}"),
+        }
+    }
+}
+
+#[test]
 fn unloadable_fixture_means_no_check_performed() {
     let dir = tempdir("nofix");
     let s = dir.join("proven-tests");

@@ -33,7 +33,15 @@ fn int_of(v: Option<&Value>) -> Result<i64, EmitError> {
         Some(Value::Bool(b)) => Ok(*b as i64),
         Some(Value::Number(n)) => n
             .as_i64()
-            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
+            .or_else(|| {
+                // The float representation of i64::MAX rounds up to 2^63.
+                // An exclusive upper bound avoids silently saturating the cast.
+                let limit = -(i64::MIN as f64);
+                n.as_f64()
+                    .map(f64::trunc)
+                    .filter(|f| (-limit..limit).contains(f))
+                    .map(|f| f as i64)
+            })
             .ok_or_else(|| EmitError::Dishonest("integer field out of range".into())),
         Some(Value::String(s)) => s
             .trim()
