@@ -217,6 +217,7 @@ pub fn validate_proven_report(doc: &Value) -> Result<(Vec<String>, i64), Contrac
     };
 
     let mut passed_cells: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut identities = BTreeSet::new();
     let mut tier_counts = [0i64; 3];
     let (mut passed, mut failed, mut errored, mut skipped, mut debt) = (0i64, 0i64, 0i64, 0i64, 0i64);
     let tiers_repr = tuple_repr(&TIERS);
@@ -243,12 +244,33 @@ pub fn validate_proven_report(doc: &Value) -> Result<(Vec<String>, i64), Contrac
             }
         }
 
-        let tid_ok = match e.get("test_id") {
-            Some(Value::Object(t)) => truthy(t.get("module_path")) && truthy(t.get("test_name")),
-            _ => false,
+        let identity = e.get("test_id").and_then(|id| {
+            let module = id.get("module_path")?.as_str()?;
+            let name = id.get("test_name")?.as_str()?;
+            let line = match id.get("line_number") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_i64()?),
+            };
+            (!module.trim().is_empty() && !name.trim().is_empty()).then_some((module, name, line))
+        });
+        let Some(identity) = identity else {
+            v.push(format!("{wh}.test_id must carry a valid module_path, test_name and line_number"));
+            continue;
         };
-        if !tid_ok {
-            v.push(format!("{wh}.test_id must carry module_path and test_name"));
+        if !identities.insert(identity) {
+            v.push(format!("{wh}.test_id duplicates an earlier entry"));
+            continue;
+        }
+        let category = e.get("category").and_then(Value::as_str).unwrap_or_default();
+        let aspect = e.get("aspect").and_then(Value::as_str).unwrap_or_default();
+        let taxonomy = crate::taxonomy_v2();
+        if !taxonomy.categories.iter().any(|value| value == category) {
+            v.push(format!("{wh}.category {category:?} is not a schema-v2 category"));
+            continue;
+        }
+        if !taxonomy.aspects.iter().any(|value| value == aspect) {
+            v.push(format!("{wh}.aspect {aspect:?} is not a schema-v2 aspect"));
+            continue;
         }
 
         let tier_val = e.get("provenance");
@@ -389,6 +411,9 @@ pub fn validate_proven_report(doc: &Value) -> Result<(Vec<String>, i64), Contrac
     }
 
     let shown = |key: &str| summary.get(key).map_or("None".into(), py_str);
+    if !eq_int(summary.get("cat_aspect_cells"), crate::LATTICE_CELLS) {
+        v.push(format!("summary.cat_aspect_cells must be {} for schema-v2", crate::LATTICE_CELLS));
+    }
     if !eq_int(summary.get("covered_cells"), derived) {
         v.push(format!(
             "summary.covered_cells={} but only {derived} (category x aspect) cell(s) are backed by an entry that ran and passed",
@@ -832,9 +857,16 @@ pub fn emit(input_doc: &Value) -> Result<Value, EmitError> {
     let Some(Value::Array(tests)) = input.get("tests") else {
         return efail("input has no 'tests' array", 2);
     };
+    if input
+        .get("cat_aspect_cells")
+        .is_some_and(|value| value.as_i64() != Some(crate::LATTICE_CELLS))
+    {
+        return efail(format!("schema-v2 requires cat_aspect_cells={}", crate::LATTICE_CELLS), 1);
+    }
 
     let mut entries: Vec<Value> = Vec::new();
     let mut covered: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut identities = BTreeSet::new();
     let (mut passed, mut failed, mut errors, mut skipped, mut debt) = (0i64, 0i64, 0i64, 0i64, 0i64);
     let (proven, mut provisional, mut unproven) = (0i64, 0i64, 0i64);
     let tiers_repr = tuple_repr(&EMIT_TIERS);
@@ -898,6 +930,19 @@ pub fn emit(input_doc: &Value) -> Result<Value, EmitError> {
             None => 0,
             Some(v) => py_int(v).map_err(|m| EmitError { message: format!("{wh}.line: {m}"), code: 1 })?,
         };
+        let category = t.get("category").and_then(Value::as_str).unwrap_or_default();
+        let aspect = t.get("aspect").and_then(Value::as_str).unwrap_or_default();
+        if !crate::valid_v2_cell(category, aspect) {
+            return efail(format!("{wh} has an unrecognised schema-v2 category or aspect"), 1);
+        }
+        let module = t.get("module").and_then(Value::as_str).unwrap_or_default();
+        let name = t.get("name").and_then(Value::as_str).unwrap_or_default();
+        if module.trim().is_empty() || name.trim().is_empty() {
+            return efail(format!("{wh} has an invalid test identity"), 1);
+        }
+        if !identities.insert((module, name, line)) {
+            return efail(format!("{wh} duplicates a previously emitted test identity"), 1);
+        }
         let mut test_id = Map::new();
         test_id.insert("module_path".into(), get_or("module", json!("")));
         test_id.insert("test_name".into(), get_or("name", json!("")));
@@ -969,7 +1014,7 @@ pub fn emit(input_doc: &Value) -> Result<Value, EmitError> {
     summary.insert("provisionally_proven".into(), json!(provisional));
     summary.insert("unproven".into(), json!(unproven));
     summary.insert("covered_cells".into(), json!(covered_cells));
-    summary.insert("cat_aspect_cells".into(), input.get("cat_aspect_cells").cloned().unwrap_or_else(|| json!(238)));
+    summary.insert("cat_aspect_cells".into(), json!(crate::LATTICE_CELLS));
     summary.insert("lattice_covered".into(), json!(covered_cells));
 
     let mut report = Map::new();

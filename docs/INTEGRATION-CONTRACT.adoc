@@ -158,10 +158,14 @@ oracle on those inputs — while the binding's own test stays at its honest tier
 
 === 1.3 The submission document (schema_version 2)
 
-A downstream repository submits one JSON document: a run report. Schema
-`schema_version 1` is the in-repo emitter's shape
-(`src/ProvenTests/Report.idr`); `schema_version 2` is the contract's submission
-shape — a superset that carries the evidence a validator can check.
+A downstream repository submits one JSON document: a run report. The in-repo
+emitter (`src/ProvenTests/Report.idr`) now writes this same `schema_version 2`
+shape, so the framework's own report is accepted by `proven-evidence`
+(`scripts/test/report-v2-contract.test.sh`). The former `schema_version 1` shape
+(null coordinates, string `test_id`, bare-string result) is refused by the
+validator. Entries are `PlacedTest`s: category and aspect are required, so a
+null coordinate cannot be written. `FixtureDebt` entries are listed but, per the
+validator, are not counted in `total`/`passed`/`covered_cells`.
 
 [source,json]
 ----
@@ -203,11 +207,12 @@ shape — a superset that carries the evidence a validator can check.
 
 | `summary.covered_cells`
 | Must equal the number of distinct `(category, aspect)` cells among entries
-  whose `result.outcome` is `passed`. Computed by the validator; a mismatch is
+  whose `result.outcome` is `passed` and whose `fixture_obligation` is not `FixtureDebt`. Computed by the validator; a mismatch is
   a rejection. See <<coverage>>.
 
 | `summary.passed / failed / errors / skipped`
-| Must equal the counts of entries with those outcomes.
+| Must equal the counts of non-debt entries (`fixture_obligation` other than
+  `FixtureDebt`) with those outcomes.
 
 | `summary.total`
 | The number of entries **minus** `FixtureDebt` entries. Debt-marked tests are
@@ -249,7 +254,8 @@ coveredFrom [(co, m, Passed)]     = [co] -- coveredFromIncludesPass
 
 The contract restates the same rule for submitted documents: a `#` in a coverage
 grid, or a non-zero `summary.covered_cells`, is legitimate **iff** some entry
-with `result.outcome = "passed"` carries that `(category, aspect)` coordinate.
+with `result.outcome = "passed"` and a `fixture_obligation` other than `FixtureDebt`
+carries that `(category, aspect)` coordinate.
 Failed, errored, skipped and absent runs contribute nothing. A report that
 claims more than it ran is rejected by the validator, not waved through.
 

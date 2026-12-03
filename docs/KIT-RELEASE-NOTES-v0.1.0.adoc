@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
+= kit-v0.1.0 release notes (DRAFT — prepared, not tagged)
+:toc: left
+
+NOTE: These are notes only. The tag `kit-v0.1.0` is cut and *signed by the owner*;
+nothing here creates or pushes it. A layer-3 caller pins a signed tag
+(`ptb_pin`), never a branch.
+
+== What the tag provides
+
+`kit/run <category> --lang <lang> --root <dir> --report <path>`, the layer-2 entry
+point of `hyperpolymath/proven-cicd-and-workflows` `docs/design/LAYER2-CONTRACT.adoc`
+(PR #205).
+
+[cols="1,4",options="header"]
+|===
+|Exit |Meaning
+|0 |performed and passed; the report has `executed > 0` and `failed = 0`
+|1 |performed and failed (`failed > 0`)
+|2 |NOT performed: unsupported category or language, missing tool or input, or a vacuous run
+|===
+
+Report members: `schema` (`proven/test-report/v2`), `category`, `lang`, `executed`
+(= `passed + failed`), `passed`, `failed`, `skipped`, `not_performed`; plus `reason` and
+`checks[]`, which layer 3 ignores.
+
+== Implemented categories (honest list)
+
+|===
+|Category |Languages |Everything else
+
+|`contract` |`c` (and `all`) |exit 2
+|===
+
+Every other category id — including `regression`, `e2e`, `reflexive` and `coupling` —
+exits 2. They are NOT implemented: PTB's regression/CDF/REF/E2E kit libraries are in
+draft PR #128, which merged into #121's branch and is not on `main`.
+
+`contract/c` runs `integrations/contract/c-abi/run.sh` once per contract the subject
+declares at `<root>/.proven-kit/contract/c-abi/<name>/{header.h,consumer.c,lib.a}`.
+That directory layout is this kit's own convention and needs ratifying in
+LAYER2-CONTRACT.
+
+== What the tag does NOT claim
+
+* No proof tier. The harness verifies only the assertions the subject's `consumer.c`
+  supplies; a vacuous `main() { return 0; }` passes. Reviewers must inspect the
+  consumer and require a deliberately defective case.
+* PTB's own framework report is not the evidence behind this tag. Its 40 FixtureDebt
+  entries are excluded from validator counts, and its one non-debt entry is
+  CannotFailByDesign (see the report schema v2 PR).
+* Layer 3's umbrella wiring (`proven.yml`) is not done by this repository.
+
+== Verification at the tag
+
+* `bash scripts/test/kit-run.test.sh` (16 controls with the layer-3 consumer; 12
+  without): unsupported category, unsupported language, passing, failing, zero
+  checks, no declaration, missing compiler, mixed.
+* `PROVEN_KIT_RUN=<cicd checkout>/scripts/proven-kit-run.sh bash scripts/test/kit-run.test.sh`
+  exercises the real layer-3 consumer.
+
+== Before tagging (owner)
+
+. Merge the report-schema, `ci-build` and kit PRs, or decide the order.
+. Confirm the `.proven-kit/contract/c-abi` convention (or amend LAYER2-CONTRACT first).
+. Re-run the controls on the exact commit; sign and push `kit-v0.1.0`.

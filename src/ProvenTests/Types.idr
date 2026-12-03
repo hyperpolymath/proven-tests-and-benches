@@ -442,3 +442,15 @@ record TestMetadata where
   typesafe_cat  : Maybe TypeSafeCategory
   fixtures      : FixtureObligation
   provenance    : Provenance
+
+--/ A test placed on the category x aspect lattice. This is the ONLY entry shape
+--/ the machine-readable run report accepts: category and aspect are REQUIRED
+--/ (non-Maybe), so a null coordinate cannot be serialised at all. The report
+--/ schema (v2) has no null coordinate; an unplaced `TestMetadata` is a legacy
+--/ shape that must be placed before it can appear in a report.
+public export
+record PlacedTest where
+  constructor MkPlaced
+  placed_meta     : TestMetadata
+  placed_category : TestCategory
+  placed_aspect   : TestAspect

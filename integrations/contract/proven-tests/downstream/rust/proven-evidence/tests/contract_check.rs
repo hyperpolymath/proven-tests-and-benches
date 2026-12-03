@@ -267,7 +267,7 @@ fn invalid_cli_never_dispatches_a_different_surface() {
 fn emitted_report_validates_and_derives_coverage() {
     let input = json!({"tests": [{
         "tier": "Unproven", "outcome": "passed", "module": "m", "name": "n",
-        "category": "c", "aspect": "a", "silence": "s", "firing": "f"
+        "category": "Unit", "aspect": "Functionality", "silence": "s", "firing": "f"
     }]});
     let report = emit(&input).expect("emit");
     assert_eq!(status(&report, "proven-tests"), 0);
@@ -276,7 +276,8 @@ fn emitted_report_validates_and_derives_coverage() {
 
 #[test]
 fn emit_refuses_dishonest_facts() {
-    let base = json!({"tier": "Unproven", "outcome": "passed", "silence": "s", "firing": "f"});
+    let base = json!({"tier": "Unproven", "outcome": "passed", "module": "m", "name": "n",
+        "category": "Unit", "aspect": "Functionality", "silence": "s", "firing": "f"});
     let mut claims_proof = base.clone();
     claims_proof["tier"] = json!("ActuallyProven");
     let mut no_certs = base.clone();
@@ -333,7 +334,7 @@ fn emit_raw(raw: &str) -> Value {
 
 fn one_test(duration: &str) -> String {
     format!(
-        "{{\"tests\":[{{\"tier\":\"Unproven\",\"outcome\":\"passed\",\"module\":\"m\",\"name\":\"n\",\"duration_ms\":{duration},\"category\":\"c\",\"aspect\":\"a\",\"silence\":\"s\",\"firing\":\"f\"}}]}}"
+        "{{\"tests\":[{{\"tier\":\"Unproven\",\"outcome\":\"passed\",\"module\":\"m\",\"name\":\"n\",\"duration_ms\":{duration},\"category\":\"Unit\",\"aspect\":\"Functionality\",\"silence\":\"s\",\"firing\":\"f\"}}]}}"
     )
 }
 
