@@ -59,12 +59,19 @@ REPORT="${2:-}"
 fail=0
 skip=0
 
-say()  { printf '%s\n' "$*"; }
-bad()  { printf 'DRIFT: %s\n' "$*" >&2; fail=1; }
-dead() { printf 'NO CHECK: %s\n' "$*" >&2; skip=1; }
+readonly DIAGNOSTIC_INDENT='s/^/    | /'
+readonly AGREEMENT='OK: every checked fact agrees'
+say() {
+  printf '%s\n' "$*" || return 1
+  return 0
+}
+bad()  { printf 'DRIFT: %s\n' "$*" >&2; fail=1; return 0; }
+dead() { printf 'NO CHECK: %s\n' "$*" >&2; skip=1; return 0; }
 
 need() { # need <file> — mark uncheckable if absent
-  if [ ! -f "$1" ]; then dead "required file '$1' is missing"; return 1; fi
+  local file="$1"
+  if [[ ! -f "$file" ]]; then dead "required file '$file' is missing"; return 1; fi
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -75,7 +82,7 @@ check_module_count() {
   local n
   n=$(awk '/^modules *=/{flag=1} flag{print}' proven-tests.ipkg \
       | tr ',' '\n' | sed 's/modules *=//' | grep -c '[A-Za-z]')
-  if [ -z "$n" ] || [ "$n" -eq 0 ]; then dead "could not count modules in proven-tests.ipkg"; return; fi
+  if [[ -z "$n" ]] || [[ "$n" -eq 0 ]]; then dead "could not count modules in proven-tests.ipkg"; return; fi
   say "computed: library modules = $n (proven-tests.ipkg)"
 
   # Asserted in:
@@ -97,7 +104,7 @@ check_module_count() {
 check_package_count() {
   local n words w
   n=$(git ls-files '*.ipkg' | wc -l | tr -d ' ')
-  [ "$n" -gt 0 ] || { dead "git ls-files found no .ipkg files"; return; }
+  [[ "$n" -gt 0 ]] || { dead "git ls-files found no .ipkg files"; return; }
   say "computed: packages = $n (git ls-files '*.ipkg')"
   words=(zero one two three four five six seven eight nine)
   w=${words[$n]:-$n}
@@ -113,7 +120,7 @@ check_cell_count() {
   local n
   n=$(awk '/^cellTests/{flag=1} /runAllCells/{flag=0} flag' src/ProvenTests/Cells.idr \
       | grep -cE '\(K (Co)')
-  [ "$n" -gt 0 ] || { dead "could not count cellTests coordinates in Cells.idr"; return; }
+  [[ "$n" -gt 0 ]] || { dead "could not count cellTests coordinates in Cells.idr"; return; }
   say "computed: lattice cells = $n (Cells.idr cellTests)"
   grep -qE "The ${n} lattice cells" ARCHITECTURE.adoc \
     || bad "ARCHITECTURE.adoc does not describe 'The ${n} lattice cells'"
@@ -138,7 +145,7 @@ check_axes() {
   asps=$(awk '/^allTestAspects =/{flag=1} flag{print} flag&&/\]/{exit}' \
          src/ProvenTests/Taxonomy.idr | tr -d '\n' \
          | sed 's/.*\[//; s/\].*//' | tr ',' '\n' | grep -cE '[A-Za-z]')
-  if [ "$cats" -eq 0 ] || [ "$asps" -eq 0 ]; then
+  if [[ "$cats" -eq 0 ]] || [[ "$asps" -eq 0 ]]; then
     dead "could not count categories/aspects in Taxonomy.idr"; return
   fi
   say "computed: categories = $cats, aspects = $asps (Taxonomy.idr)"
@@ -158,22 +165,22 @@ check_grade() {
   local want badge state
   want=$(grep "Current Grade:" READINESS.adoc | head -1 \
          | sed 's/.*Current Grade:[^A-Z]*\([A-Z]\).*/\1/')
-  [ -n "$want" ] || { dead "no 'Current Grade:' in READINESS.adoc"; return; }
+  [[ -n "$want" ]] || { dead "no 'Current Grade:' in READINESS.adoc"; return; }
   say "computed: CRG grade = $want (READINESS.adoc)"
   badge=$(grep -oE 'badge/CRG-[A-Z]-' README.adoc | head -1 | sed 's|badge/CRG-\([A-Z]\)-|\1|')
-  [ "$want" = "$badge" ] \
+  [[ "$want" = "$badge" ]] \
     || bad "README badge is CRG-${badge} but READINESS.adoc says CRG-${want} (run: just crg-badge-sync)"
   state=$(grep -oE 'readiness-grade = "[A-Z]"' .machine_readable/descriptiles/STATE.a2ml | grep -oE '[A-Z]"' | tr -d '"')
-  [ "$want" = "$state" ] \
+  [[ "$want" = "$state" ]] \
     || bad "STATE.a2ml readiness-grade is ${state} but READINESS.adoc says ${want}"
   # Root READINESS.md is GENERATED from READINESS.adoc (just crg-readiness-md)
   # for the estate CRG parser convention; the pair must agree.
   # NOTE: the .md here is DELIBERATE — do not repoint it at .adoc. Comparing
   # the generated file against itself makes this check a tautology that can
   # never fail.
-  if [ -f READINESS.md ]; then
+  if [[ -f READINESS.md ]]; then
     md=$(grep -oE '\*\*Current Grade:\*\* [A-Z]' READINESS.md | tail -1 | grep -oE '[A-Z]$')
-    [ "$want" = "$md" ] \
+    [[ "$want" = "$md" ]] \
       || bad "READINESS.md (generated) says ${md} but READINESS.adoc says ${want} (run: just crg-readiness-md)"
   else
     dead "READINESS.md is missing — generate it with: just crg-readiness-md"
@@ -188,7 +195,7 @@ check_debt_count() {
   need DEBT.adoc || return
   local n
   n=$(grep -cE '^\|\*[A-Z]+-[0-9]+\*' DEBT.adoc)
-  [ "$n" -gt 0 ] || { dead "could not count DEBT item IDs"; return; }
+  [[ "$n" -gt 0 ]] || { dead "could not count DEBT item IDs"; return; }
   say "computed: DEBT items = $n (ID rows in DEBT.adoc)"
   grep -qE "${n} (debt )?items|with ${n} items|${n} items across" DEBT.adoc \
     || bad "DEBT.adoc never states its own true item count (${n}); its header/prose disagrees"
@@ -198,7 +205,7 @@ check_debt_count() {
 # Report-mode facts: suite pass counts. Source of truth: the run report JSON.
 # ---------------------------------------------------------------------------
 check_report_facts() {
-  if [ -z "$REPORT" ] || [ ! -f "$REPORT" ]; then
+  if [[ -z "$REPORT" ]] || [[ ! -f "$REPORT" ]]; then
     dead "report mode requested but no run report given/found"
     return
   fi
@@ -208,7 +215,7 @@ check_report_facts() {
   passed=$(jq -r '[(.results // .entries // [])[]
       | (.result.outcome? // .result // .status // "") | tostring | ascii_downcase
       | select(startswith("pass"))] | length' "$REPORT")
-  if [ -z "$total" ] || [ "$total" -eq 0 ]; then
+  if [[ -z "$total" ]] || [[ "$total" -eq 0 ]]; then
     dead "run report parsed to zero entries — cannot verify suite counts"
     return
   fi
@@ -223,7 +230,7 @@ check_report_facts() {
   covered=$(jq -r '[(.entries // [])[]
       | select((.result.outcome? // .result // "") == "passed")
       | [.category, .aspect]] | unique | length' "$REPORT")
-  if [ -n "$covered" ]; then
+  if [[ -n "$covered" ]]; then
     say "computed: covered cat-aspect cells = ${covered} (run report)"
     grep -q "cat-aspect-cells-covered = ${covered}" .machine_readable/descriptiles/STATE.a2ml \
       || bad "STATE.a2ml cat-aspect-cells-covered != ${covered}"
@@ -313,16 +320,16 @@ CORPUS_SPINE_DIRS=(fixture-silent fixture-firing calibration)
 corpus_discover() { # corpus_discover [allow-empty] — populates CORPUS_UNITS[]
   local empty_ok="${1:-}"
   CORPUS_UNITS=()
-  if [ ! -d "$CORPUS_ROOT" ]; then
-    [ "$empty_ok" = allow-empty ] && return 0
+  if [[ ! -d "$CORPUS_ROOT" ]]; then
+    [[ "$empty_ok" = allow-empty ]] && return 0
     dead "corpus root '$CORPUS_ROOT' does not exist"
     return 1
   fi
   mapfile -t CORPUS_UNITS < <(find "$CORPUS_ROOT" -type f -name manifest.a2ml -printf '%h\n' | sort)
-  if [ "${#CORPUS_UNITS[@]}" -eq 0 ]; then
+  if [[ "${#CORPUS_UNITS[@]}" -eq 0 ]]; then
     # Zero units is NO CHECK, never "0 units, all fine". An empty corpus that
     # reported OK would be the six-number headline's fake green at the root.
-    [ "$empty_ok" = allow-empty ] && return 0
+    [[ "$empty_ok" = allow-empty ]] && return 0
     dead "no corpus units found under '$CORPUS_ROOT' (no manifest.a2ml anywhere)"
     return 1
   fi
@@ -342,21 +349,21 @@ corpus_check_spine() { # corpus_check_spine <unit-dir> -> 0 if complete
   local u="$1" ok=0 f d n rel depth
   rel="${u#"$CORPUS_ROOT"/}"
   depth=$(awk -F/ '{print NF}' <<<"$rel")
-  if [ "$depth" -ne 3 ]; then
+  if [[ "$depth" -ne 3 ]]; then
     # Drift, not VOID: the unit is readable, it is simply filed against a
     # contract it does not meet. corpus/<battery>/<category>/<id>/.
     bad "$u is at depth ${depth} under $CORPUS_ROOT; the unit contract is corpus/<battery>/<category>/<id>/ (depth 3)"
   fi
   for f in "${CORPUS_SPINE_FILES[@]}"; do
-    if [ ! -f "$u/$f" ]; then dead "$u: incomplete unit contract — '$f' is missing"; ok=1; fi
+    if [[ ! -f "$u/$f" ]]; then dead "$u: incomplete unit contract — '$f' is missing"; ok=1; fi
   done
   for d in "${CORPUS_SPINE_DIRS[@]}"; do
-    if [ ! -d "$u/$d" ]; then
+    if [[ ! -d "$u/$d" ]]; then
       dead "$u: incomplete unit contract — '$d/' is missing"; ok=1; continue
     fi
     n=0
-    for f in "$u/$d"/*; do [ -f "$f" ] && n=$((n + 1)); done
-    if [ "$n" -eq 0 ]; then
+    for f in "$u/$d"/*; do [[ -f "$f" ]] && n=$((n + 1)); done
+    if [[ "$n" -eq 0 ]]; then
       dead "$u: '$d/' holds no payload — an empty fixture directory checks nothing"; ok=1
     fi
   done
@@ -383,8 +390,9 @@ corpus_compile() { # corpus_compile <unit-dir> <binary-name>
   CC_RC=$?                       # no pipe: $? is the compile, not a filter
   CC_OUT="$out"
   CC_ERRS=$(printf '%s\n' "$out" | grep -c '^Error:')
-  if [ -x "$u/build/exec/$name" ]; then CC_BIN=1; else CC_BIN=0; fi
-  [ "$CC_RC" -eq 0 ] && [ "$CC_ERRS" -eq 0 ] && [ "$CC_BIN" -eq 1 ]
+  if [[ -x "$u/build/exec/$name" ]]; then CC_BIN=1; else CC_BIN=0; fi
+  [[ "$CC_RC" -eq 0 && "$CC_ERRS" -eq 0 && "$CC_BIN" -eq 1 ]] || return 1
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -393,13 +401,14 @@ corpus_compile() { # corpus_compile <unit-dir> <binary-name>
 corpus_fire() { # corpus_fire <unit-dir> <binary-name> <fixture-dir> <expected-rc>
   local u="$1" name="$2" d="$3" want="$4" f rc rel
   for f in "$u/$d"/*; do
-    [ -f "$f" ] || continue
+    [[ -f "$f" ]] || continue
     rel="${f#"$u"/}"
     (cd "$u" && "./build/exec/$name" "$rel" >/dev/null 2>&1)
     rc=$?
-    [ "$rc" -eq "$want" ] || \
+    [[ "$rc" -eq "$want" ]] || \
       bad "$u: $d/$(basename "$f") exited ${rc}, the unit contract requires ${want}"
   done
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -437,8 +446,8 @@ check_corpus() {
       corpus_fire "$u" "$name" fixture-firing 1
       corpus_fire "$u" "$name" calibration    2
     else
-      bad "$u does not compile standalone: rc=${CC_RC}, ^Error: lines=${CC_ERRS}, binary=$([ "$CC_BIN" -eq 1 ] && echo present || echo absent)"
-      printf '%s\n' "$CC_OUT" | sed 's/^/    | /' >&2
+      bad "$u does not compile standalone: rc=${CC_RC}, ^Error: lines=${CC_ERRS}, binary=$([[ "$CC_BIN" -eq 1 ]] && echo present || echo absent)"
+      printf '%s\n' "$CC_OUT" | sed "$DIAGNOSTIC_INDENT" >&2
     fi
   done
 }
@@ -477,8 +486,9 @@ check_corpus() {
 # it, which is worse than having no ledger at all.
 # ---------------------------------------------------------------------------
 a2ml_get() { # a2ml_get <file> <section> <key> — prints the value; empty if absent
-  [ -f "$1" ] || return 1
-  awk -v want="$2" -v key="$3" '
+  local file="$1" section="$2" key="$3"
+  [[ -f "$file" ]] || return 1
+  awk -v want="$section" -v key="$key" '
     /^[[:space:]]*\[/ { s = $0; sub(/^[[:space:]]*\[/, "", s); sub(/\].*$/, "", s); sec = s; next }
     sec == want && $0 ~ ("^[[:space:]]*" key "[[:space:]]*=") {
       v = $0
@@ -486,7 +496,7 @@ a2ml_get() { # a2ml_get <file> <section> <key> — prints the value; empty if ab
       sub(/^"/, "", v); sub(/"[[:space:]]*$/, "", v)
       print v; exit
     }
-  ' "$1"
+  ' "$file"
 }
 
 # The diagnosticity contract: a unit counts as diagnosticity-complete only if
@@ -494,7 +504,7 @@ a2ml_get() { # a2ml_get <file> <section> <key> — prints the value; empty if ab
 # "declares what the file is for", and the ledger asks the second one.
 corpus_diagnosticity_complete() { # <unit-dir>
   local f="$1/diagnosticity.a2ml" sec
-  [ -f "$f" ] || return 1
+  [[ -f "$f" ]] || return 1
   for sec in detects sensitivity confusables distinguishing_evidence does_not_distinguish; do
     grep -qE "^[[:space:]]*\[${sec}\]" "$f" || return 1
   done
@@ -522,20 +532,20 @@ gen_corpus_count() { # gen_corpus_count <outfile> — writes the ledger computed
     # not evidence, so a bare "yes" must not count here.
     [[ "$lf" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2} ]] && fired=$((fired + 1))
     corpus_diagnosticity_complete "$u" && diag=$((diag + 1))
-    [ "$tier" = "proven-exact" ] && exact=$((exact + 1))
+    [[ "$tier" = "proven-exact" ]] && exact=$((exact + 1))
     # The statistical column requires a DECLARED operating point, not merely a
     # statistical tier — a statistical claim with no (alpha, beta) is exactly
     # the unconditioned number the doctrine forbids.
-    if [ "${tier#statistical}" != "$tier" ] \
-       && [ -n "$(a2ml_get "$u/error-model.a2ml" alpha value)" ] \
-       && [ -n "$(a2ml_get "$u/error-model.a2ml" beta value)" ]; then
+    if [[ "${tier#statistical}" != "$tier" ]] \
+       && [[ -n "$(a2ml_get "$u/error-model.a2ml" alpha value)" ]] \
+       && [[ -n "$(a2ml_get "$u/error-model.a2ml" beta value)" ]]; then
       stat=$((stat + 1))
     fi
-    [[ "$runs" =~ ^[0-9]+$ ]] && [ "$runs" -ge 2 ] && repeated=$((repeated + 1))
-    [ "$repro" = "yes" ] && reproduced=$((reproduced + 1))
-    [ "$repl" = "yes" ] && replicated=$((replicated + 1))
+    [[ "$runs" =~ ^[0-9]+$ ]] && [[ "$runs" -ge 2 ]] && repeated=$((repeated + 1))
+    [[ "$repro" = "yes" ]] && reproduced=$((reproduced + 1))
+    [[ "$repl" = "yes" ]] && replicated=$((replicated + 1))
 
-    if [ -n "$lf" ] && [[ "$lf" > "$newest" ]]; then newest="$lf"; newest_unit="$rel"; fi
+    if [[ -n "$lf" ]] && [[ "$lf" > "$newest" ]]; then newest="$lf"; newest_unit="$rel"; fi
     n=$((n + 1))
     units_out+=("u${n} = \"${rel} tier=${tier:-none} runs=${runs:-0} last_fired=${lf:-none}\"")
   done
@@ -620,7 +630,7 @@ check_corpus_count() {
     say "computed: $committed agrees with a fresh walk (${#CORPUS_UNITS[@]} unit(s))"
   else
     bad "$committed is stale — regenerate with: just corpus-count"
-    diff -u "$committed" "$gen" | sed 's/^/    | /' >&2
+    diff -u "$committed" "$gen" | sed "$DIAGNOSTIC_INDENT" >&2
   fi
   rm -f "$gen"
 }
@@ -639,20 +649,20 @@ check_unit_ledger() {
     rel="${u#"$CORPUS_ROOT"/}"
     mdate=$(a2ml_get "$u/manifest.a2ml" adversarial last_fired)
     sdate=$(a2ml_get "$u/stability.a2ml" firing_history last_fired)
-    if [ -z "$sdate" ]; then
+    if [[ -z "$sdate" ]]; then
       dead "$rel: stability.a2ml declares no [firing_history].last_fired — the authority for the firing date is absent"
-    elif [ -n "$mdate" ] && [ "$mdate" != "${sdate:0:10}" ]; then
+    elif [[ -n "$mdate" ]] && [[ "$mdate" != "${sdate:0:10}" ]]; then
       bad "$rel: manifest [adversarial].last_fired = '$mdate' disagrees with stability.a2ml [firing_history].last_fired = '$sdate' (stability.a2ml is the AUTHORITY)"
     fi
 
     tier=$(a2ml_get "$u/error-model.a2ml" tier value)
-    if [ "$tier" = "proven-exact" ]; then
+    if [[ "$tier" = "proven-exact" ]]; then
       # A proven-exact tier is a claim that named total lemmas discharge alpha
       # and beta. A warrant naming a lemma that is not in Test.idr is DRIFT
       # (exit 1), not a deficit: the claim is not weak, it is unfounded.
       # ⚠ Process substitution, NOT a pipe — bad() must mutate the current shell.
       while read -r lemma; do
-        [ -n "$lemma" ] || continue
+        [[ -n "$lemma" ]] || continue
         if ! grep -qE "^${lemma}[[:space:]]*:" "$u/Test.idr"; then
           bad "$rel: error-model.a2ml claims tier proven-exact warranted by lemma '$lemma', but Test.idr declares no such lemma"
         fi
@@ -665,21 +675,21 @@ check_unit_ledger() {
 corpus_selftest_case() { # <name> <tree> <mode> <want-rc> <want-substring> [env-assignment]
   local case_name="$1" tree="$2" mode="$3" want="$4" pin="$5" envset="${6:-}"
   local out rc
-  if [ -n "$envset" ]; then
+  if [[ -n "$envset" ]]; then
     out=$(cd "$tree" && env "$envset" CORPUS_ROOT=corpus bash "$SELFTEST_SCRIPT" "$mode" 2>&1)
   else
     out=$(cd "$tree" && CORPUS_ROOT=corpus bash "$SELFTEST_SCRIPT" "$mode" 2>&1)
   fi
   rc=$?
-  if [ "$rc" -ne "$want" ]; then
+  if [[ "$rc" -ne "$want" ]]; then
     bad "selftest '$case_name' (${mode}): expected exit ${want}, got ${rc}"
-    printf '%s\n' "$out" | sed 's/^/    | /' >&2
+    printf '%s\n' "$out" | sed "$DIAGNOSTIC_INDENT" >&2
     return
   fi
   # RE011: capture-before-match, same SIGPIPE/pipefail hazard as line ~120.
   if ! grep -qF -- "$pin" <<<"$out"; then
     bad "selftest '$case_name' (${mode}): exit ${rc} was right but the reason was not — expected output containing: ${pin}"
-    printf '%s\n' "$out" | sed 's/^/    | /' >&2
+    printf '%s\n' "$out" | sed "$DIAGNOSTIC_INDENT" >&2
     return
   fi
   # ATTRIBUTION. The right exit code is not yet the right reason, even with the
@@ -691,14 +701,14 @@ corpus_selftest_case() { # <name> <tree> <mode> <want-rc> <want-substring> [env-
   # one: exit 2 with nothing uncheckable would mean the VOID came from nowhere.
   local voids
   voids=$(printf '%s\n' "$out" | grep -c '^NO CHECK: ')
-  if [ "$want" != 2 ] && [ "$voids" -ne 0 ]; then
+  if [[ "$want" != 2 ]] && [[ "$voids" -ne 0 ]]; then
     bad "selftest '$case_name' (${mode}): exit ${rc} for the right reason but the tree was ALSO void — ${voids} NO CHECK line(s); the red is not attributable to the defect under test"
-    printf '%s\n' "$out" | grep '^NO CHECK: ' | sed 's/^/    | /' >&2
+    printf '%s\n' "$out" | grep '^NO CHECK: ' | sed "$DIAGNOSTIC_INDENT" >&2
     return
   fi
-  if [ "$want" = 2 ] && [ "$voids" -eq 0 ]; then
+  if [[ "$want" = 2 ]] && [[ "$voids" -eq 0 ]]; then
     bad "selftest '$case_name' (${mode}): exit 2 with no NO CHECK line — a VOID with no stated cause is indistinguishable from a crash"
-    printf '%s\n' "$out" | sed 's/^/    | /' >&2
+    printf '%s\n' "$out" | sed "$DIAGNOSTIC_INDENT" >&2
     return
   fi
   say "selftest OK: $case_name (${mode}) -> exit ${rc}, pinned reason present"
@@ -719,11 +729,13 @@ check_corpus_selftest() {
 
   local rel; rel="${src#"$CORPUS_ROOT"/}"
   mk() { # mk <case> -> echoes the tree root, with a pristine unit copy inside
-    local t="$root/$1"
-    mkdir -p "$t/corpus/$(dirname "$rel")"
-    cp -r "$src" "$t/corpus/$rel"
+    local case_name="$1"
+    local t="$root/$case_name"
+    mkdir -p "$t/corpus/$(dirname "$rel")" || return 1
+    cp -r "$src" "$t/corpus/$rel" || return 1
     rm -rf "$t/corpus/$rel/build"   # never copy a stale binary into a fixture
-    printf '%s\n' "$t"
+    printf '%s\n' "$t" || return 1
+    return 0
   }
 
   # ⚠ The ledger trees below run `source`, not `corpus`, and `source` reads the
@@ -737,9 +749,10 @@ check_corpus_selftest() {
   # command substitution would swallow the flag.
   SELFTEST_TREE=""
   mkfull() { # mkfull <case> -> sets SELFTEST_TREE
-    local t="$root/$1" rc
+    local case_name="$1"
+    local t="$root/$case_name" rc
     SELFTEST_TREE=""
-    mkdir -p "$t" || { dead "could not create selftest tree '$1'"; return 1; }
+    mkdir -p "$t" || { dead "could not create selftest tree '$case_name'"; return 1; }
     # ⚠ `git ls-files` lists the INDEX, so a brand-new file that has not been
     # `git add`ed is invisible to every full-tree case even though it is sitting
     # in the working tree the committed ledger was generated against. That makes
@@ -750,7 +763,7 @@ check_corpus_selftest() {
     # the trees would then inherit build output, editor droppings and any other
     # session's scratch, and the ledger cases would stop being reproducible.
     ( cd "$repo_root" && git ls-files -z | xargs -0 cp --parents -t "$t" ) ; rc=$?
-    if [ "$rc" -ne 0 ]; then
+    if [[ "$rc" -ne 0 ]]; then
       dead "could not build a full-tree selftest copy (git ls-files/cp failed, rc=$rc) — the ledger trees cannot run"
       return 1
     fi
@@ -760,7 +773,7 @@ check_corpus_selftest() {
     # exiting 1 partly on a broken tree rather than purely on their own defect.
     # An index is enough — no commit, no history, no remote.
     ( cd "$t" && git -c init.defaultBranch=main init -q && git add -A ) >/dev/null 2>&1 ; rc=$?
-    if [ "$rc" -ne 0 ]; then
+    if [[ "$rc" -ne 0 ]]; then
       dead "could not index the full-tree selftest copy (git init/add failed, rc=$rc) — the ledger trees cannot run"
       return 1
     fi
@@ -774,7 +787,7 @@ check_corpus_selftest() {
   #    the gate can say no, not that it can ever say yes — a gate stuck at
   #    "fail" would pass every negative case.
   t=$(mk clean)
-  corpus_selftest_case clean "$t" corpus 0 "OK: every checked fact agrees"
+  corpus_selftest_case clean "$t" corpus 0 "$AGREEMENT"
 
   # 2. Bad import: rc=0 on a FAILED compile. The row that breaks `&&`.
   t=$(mk badimport)
@@ -901,7 +914,7 @@ check_corpus_selftest() {
   #     that a full-tree copy can fail, not that an unmutated one passes — and
   #     a copy that was broken by construction would "pass" all three.
   mkfull cleanfull || return
-  corpus_selftest_case cleanfull "$SELFTEST_TREE" source 0 "OK: every checked fact agrees"
+  corpus_selftest_case cleanfull "$SELFTEST_TREE" source 0 "$AGREEMENT"
 
   # 13. A STALE LEDGER. R-29 makes COUNT.a2ml generated; this is the gate that
   #     makes "generated" true rather than aspirational, and it is the red
@@ -970,7 +983,7 @@ jobs:
     steps:
       - run: just corpus-check
 YML
-  corpus_selftest_case cigatejust "$SELFTEST_TREE" source 0 "OK: every checked fact agrees"
+  corpus_selftest_case cigatejust "$SELFTEST_TREE" source 0 "$AGREEMENT"
 
   # 18. THE NEAR MISS MUST NOT DISCHARGE IT. Trees 16 and 17 prove the predicate
   #     is live in both directions; on their own they cannot distinguish it from
@@ -1020,18 +1033,18 @@ YML
   local lc_base lc_sib lc_probe lc_dir
   lc_base=$(basename "$rel")
   lc_sib="${lc_base//-/a}"
-  if [ "$lc_sib" = "$lc_base" ]; then
+  if [[ "$lc_sib" = "$lc_base" ]]; then
     dead "collation selftest: unit id '$lc_base' has no hyphen, so no sibling id can be derived — the LC_ALL pin is UNVERIFIED"
   else
     lc_probe=""
     while read -r cand; do
-      [ -n "$cand" ] || continue
-      if [ "$(printf '%s\n%s\n' "$lc_base" "$lc_sib" | LC_ALL=C sort | head -1)" \
-        != "$(printf '%s\n%s\n' "$lc_base" "$lc_sib" | LC_ALL="$cand" sort | head -1)" ]; then
+      [[ -n "$cand" ]] || continue
+      if [[ "$(printf '%s\n%s\n' "$lc_base" "$lc_sib" | LC_ALL=C sort | head -1)" \
+        != "$(printf '%s\n%s\n' "$lc_base" "$lc_sib" | LC_ALL="$cand" sort | head -1)" ]]; then
         lc_probe="$cand"; break
       fi
     done < <(locale -a 2>/dev/null | grep -iE 'utf-?8$' | grep -viE '^(C|POSIX)' | sort -u)
-    if [ -z "$lc_probe" ]; then
+    if [[ -z "$lc_probe" ]]; then
       dead "collation selftest: no available locale orders '$lc_base' and '$lc_sib' differently from C — the LC_ALL pin is UNVERIFIED (cure: locale-gen en_US.UTF-8)"
     else
       mkfull localecollate || return
@@ -1052,7 +1065,7 @@ YML
       ( cd "$SELFTEST_TREE" && LC_ALL="$lc_probe" CORPUS_ROOT=corpus bash "$SELFTEST_SCRIPT" corpus-count ) >/dev/null 2>&1
       if ! cmp -s "$SELFTEST_TREE/.gen-under-C" "$SELFTEST_TREE/corpus/COUNT.a2ml"; then
         bad "selftest 'localecollate' (corpus-count): the generated ledger is LOCALE-DEPENDENT — C and $lc_probe produced different bytes for the same corpus, so the committed copy can only ever be correct on one machine"
-        diff -u "$SELFTEST_TREE/.gen-under-C" "$SELFTEST_TREE/corpus/COUNT.a2ml" | sed 's/^/    | /' >&2
+        diff -u "$SELFTEST_TREE/.gen-under-C" "$SELFTEST_TREE/corpus/COUNT.a2ml" | sed "$DIAGNOSTIC_INDENT" >&2
       else
         say "selftest OK: localecollate (corpus-count) -> C and $lc_probe generate byte-identical ledgers"
       fi
@@ -1061,7 +1074,7 @@ YML
       # locale — determinism of the generator is worth nothing if the checker
       # reads it back through a differently-ordered walk.
       corpus_selftest_case localecollate "$SELFTEST_TREE" source 0 \
-        "OK: every checked fact agrees" "LC_ALL=$lc_probe"
+        "$AGREEMENT" "LC_ALL=$lc_probe"
     fi
   fi
 
@@ -1072,12 +1085,12 @@ YML
 # assertion site is NO CHECK (exit 2), never a drift finding — a grep against
 # an absent file "not matching" is the crash-reads-as-silence failure mode the
 # test doctrine forbids (docs/TEST-DOCTRINE.adoc).
-if [ "$MODE" = "source" ]; then
+if [[ "$MODE" = "source" ]]; then
   for f in README.adoc ARCHITECTURE.adoc READINESS.adoc TEST-NEEDS.adoc DEBT.adoc \
            docs/STATE-OF-THINGS.adoc .machine_readable/descriptiles/STATE.a2ml; do
     need "$f" >/dev/null || true
   done
-  if [ "$skip" -ne 0 ]; then
+  if [[ "$skip" -ne 0 ]]; then
     say "FAIL: assertion-site file(s) missing — NO CHECK WAS PERFORMED."
     exit 2
   fi
@@ -1113,13 +1126,13 @@ case "$MODE" in
     ;;
 esac
 
-if [ "$fail" -ne 0 ]; then
+if [[ "$fail" -ne 0 ]]; then
   say "FAIL: documented facts disagree with computed reality. Fix the documents"
   say "      (or the computation if the world changed) — never leave them split."
   exit 1
 fi
-if [ "$skip" -ne 0 ]; then
+if [[ "$skip" -ne 0 ]]; then
   say "FAIL: at least one fact could not be checked. A skip is not a pass."
   exit 2
 fi
-say "OK: every checked fact agrees everywhere it is asserted."
+say "$AGREEMENT everywhere it is asserted."

@@ -31,12 +31,12 @@ CRATE="$ROOT/integrations/contract/proven-tests/downstream/rust/proven-evidence"
 EVIDENCE="${PROVEN_EVIDENCE:-$CRATE/target/release/proven-evidence}"
 
 command -v jq >/dev/null 2>&1 || { echo "NOT PERFORMED: jq is required" >&2; exit 2; }
-[ -f "$REPORT" ] || { echo "NOT PERFORMED: no framework report at $REPORT (run scripts/ci-build.sh first)" >&2; exit 2; }
-if [ ! -x "$EVIDENCE" ]; then
+[[ -f "$REPORT" ]] || { echo "NOT PERFORMED: no framework report at $REPORT (run scripts/ci-build.sh first)" >&2; exit 2; }
+if [[ ! -x "$EVIDENCE" ]]; then
   cargo build --release --manifest-path "$CRATE/Cargo.toml" >&2 \
     || { echo "NOT PERFORMED: could not build proven-evidence" >&2; exit 2; }
 fi
-[ -x "$EVIDENCE" ] || { echo "NOT PERFORMED: proven-evidence binary missing at $EVIDENCE" >&2; exit 2; }
+[[ -x "$EVIDENCE" ]] || { echo "NOT PERFORMED: proven-evidence binary missing at $EVIDENCE" >&2; exit 2; }
 
 WORK="$(mktemp -d)" || { echo "NOT PERFORMED: mktemp" >&2; exit 2; }
 trap 'rm -rf "$WORK"' EXIT
@@ -86,7 +86,7 @@ expect "5 an inflated summary is refused by check" 1 "disagree|does not match|bu
 n="$(jq '.entries | length' "$REPORT")"
 np="$(jq '[.entries[] | select(.result.outcome == "passed")] | length' "$REPORT")"
 tiers="$(jq '.summary.actually_proven + .summary.provisionally_proven + .summary.unproven' "$REPORT")"
-if [ "$n" -ge 41 ] && [ "$np" -ge 41 ] && [ "$np" -eq "$n" ] && [ "$tiers" -eq "$n" ]; then
+if [[ "$n" -ge 41 ]] && [[ "$np" -ge 41 ]] && [[ "$np" -eq "$n" ]] && [[ "$tiers" -eq "$n" ]]; then
   echo "  PASS  6 counts held: $np/$n passed, tier tally $tiers"
   passed=$((passed + 1))
 else
@@ -97,8 +97,8 @@ fi
 # 7: the encoder escapes every control character below U+0020 (RFC 8259), so a
 # result message holding backspace, form feed or 0x01 still yields valid JSON.
 IDRIS="$(command -v idris2 || true)"
-[ -n "$IDRIS" ] || { [ -x "$HOME/.idris2/bin/idris2" ] && IDRIS="$HOME/.idris2/bin/idris2"; }
-if [ -n "$IDRIS" ]; then
+[[ -n "$IDRIS" ]] || { [[ -x "$HOME/.idris2/bin/idris2" ]] && IDRIS="$HOME/.idris2/bin/idris2"; }
+if [[ -n "$IDRIS" ]]; then
   mkdir -p "$WORK/esc"
   cat > "$WORK/esc/Esc.idr" <<'IDR'
 module Main
@@ -120,4 +120,4 @@ else
 fi
 
 echo "report-v2-contract: $passed passed, $failed failed"
-[ "$failed" -eq 0 ]
+[[ "$failed" -eq 0 ]]

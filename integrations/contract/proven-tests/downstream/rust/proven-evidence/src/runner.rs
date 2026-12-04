@@ -10,7 +10,9 @@
 //   2  NO CHECK WAS PERFORMED — a fixture or case file is missing or unparseable
 
 use crate::gate;
+use cap_std::{ambient_authority, fs::{Dir, OpenOptions}};
 use serde_json::Value;
+use std::io::Read;
 use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,6 +46,26 @@ pub fn load(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&raw).map_err(|e| format!("unparseable JSON in {}: {e}", path.display()))
 }
 
+/// Resolve manifest-supplied names relative to an open directory capability.
+/// The same capability governs symlink resolution and the actual open.
+fn scoped_json(dir: &Dir, path: &Path) -> Result<Value, String> {
+    let read_error = || format!("unavailable contract file: {}", path.display());
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut file = dir.open_with(path, &options).map_err(|_| read_error())?;
+    if !file.metadata().map_err(|_| read_error())?.is_file() {
+        return Err(read_error());
+    }
+    let mut raw = String::new();
+    file.read_to_string(&mut raw).map_err(|_| read_error())?;
+    serde_json::from_str(&raw).map_err(|e| format!("unparseable JSON in {}: {e}", path.display()))
+}
+
 fn actual_for(surface: Surface, doc: &Value) -> Result<(Value, Vec<String>), String> {
     match surface {
         Surface::ProvenTests => {
@@ -66,8 +88,11 @@ fn actual_for(surface: Surface, doc: &Value) -> Result<(Value, Vec<String>), Str
 
 /// Run a surface's fixture cases under `root` (the contract directory).
 pub fn run_surface(root: &Path, surface: Surface, out: &mut impl std::io::Write) -> Result<i32, String> {
-    let dir = root.join(surface.dir());
-    let cases_doc = load(&dir.join("cases.json"))?;
+    let contract = Dir::open_ambient_dir(root, ambient_authority())
+        .map_err(|_| String::from("contract root unavailable"))?;
+    let dir = contract.open_dir(surface.dir())
+        .map_err(|_| format!("contract surface unavailable: {}", surface.dir()))?;
+    let cases_doc = scoped_json(&dir, Path::new("cases.json"))?;
     let cases = cases_doc
         .get("cases")
         .and_then(Value::as_array)
@@ -77,7 +102,7 @@ pub fn run_surface(root: &Path, surface: Surface, out: &mut impl std::io::Write)
     for case in cases {
         let id = case.get("id").and_then(Value::as_str).unwrap_or("?");
         let fixture = case.get("fixture").and_then(Value::as_str).ok_or("case has no fixture")?;
-        let loaded = load(&dir.join(fixture)).and_then(|d| actual_for(surface, &d));
+        let loaded = scoped_json(&dir, Path::new(fixture)).and_then(|d| actual_for(surface, &d));
         let (actual, violations) = match loaded {
             Ok(x) => x,
             Err(e) => {

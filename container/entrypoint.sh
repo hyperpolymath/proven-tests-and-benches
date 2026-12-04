@@ -41,10 +41,8 @@ echo "  Log:  ${APP_LOG_FORMAT:-json}"
 # The VOLUME directive in the Containerfile creates /data, but a bind-mount
 # might replace it with an empty directory owned by root.
 
-if [ -d "${APP_DATA_DIR:-/data}" ]; then
-    if [ ! -w "${APP_DATA_DIR:-/data}" ]; then
-        echo "WARNING: ${APP_DATA_DIR:-/data} is not writable by $(whoami)"
-    fi
+if [ -d "${APP_DATA_DIR:-/data}" ] && [ ! -w "${APP_DATA_DIR:-/data}" ]; then
+    echo "WARNING: ${APP_DATA_DIR:-/data} is not writable by $(whoami)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -54,10 +52,6 @@ fi
 # Replace the entrypoint shell with the application process so that
 # signals are delivered directly and PID 1 is the application.
 #
-# TODO: Replace the command below with your application binary.
-# Examples:
-#   exec /app/{{SERVICE_NAME}}
-#   exec /app/release/bin/{{SERVICE_NAME}} start
-#   exec /app/{{SERVICE_NAME}} serve --host "${APP_HOST}" --port "${APP_PORT}"
+# Containerfile supplies the default executable. A runtime command overrides it.
 
 exec "$@"

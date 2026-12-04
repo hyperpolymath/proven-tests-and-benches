@@ -66,8 +66,8 @@ EXTRA=0.5
 inert() {
   echo "bench-regression: $*" >&2
   echo "bench-regression: NO CHECK WAS PERFORMED - a skip is not a pass." >&2
-  if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    echo "::error title=Bench regression gate inert::$*"
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::error title=Bench regression gate inert::$*" >&2
   fi
   exit 2
 }
@@ -76,17 +76,18 @@ inert() {
 # a label, $2 the path, $3 the bench-stats.jq error function to apply.
 validate() {
   local label="$1" f="$2" fn="$3" errs
-  [ -f "$f" ] || inert "$label '$f' does not exist"
+  [[ -f "$f" ]] || inert "$label '$f' does not exist"
   if ! errs="$(jq -L "$SCRIPT_DIR" -r "include \"bench-stats\"; ${fn}[]" "$f")"; then
     inert "$label '$f' is not parseable JSON"
   fi
-  if [ -n "$errs" ]; then
+  if [[ -n "$errs" ]]; then
     printf '%s\n' "$errs" | sed "s|^|  $label: |" >&2
     inert "$label '$f' is malformed"
   fi
+  return 0
 }
 
-[ "$#" -eq 2 ] || inert "usage: $0 <current.json> <baseline.json>"
+[[ "$#" -eq 2 ]] || inert "usage: $0 <current.json> <baseline.json>"
 CURRENT="$1"
 BASELINE="$2"
 
@@ -108,7 +109,7 @@ mismatch="$(jq -L "$SCRIPT_DIR" -r --slurpfile b "$BASELINE" '
         | "iterations changed for \(.key): baseline \($base[.key].iterations), current \(.value) - cut a new baseline" ]
     )[]
 ' "$CURRENT")" || inert "jq failed while comparing workload sets"
-if [ -n "$mismatch" ]; then
+if [[ -n "$mismatch" ]]; then
   printf '%s\n' "$mismatch" | sed 's/^/bench-regression: /'
   inert "the current run and the baseline do not measure the same workloads"
 fi
@@ -132,7 +133,7 @@ verdicts="$(jq -L "$SCRIPT_DIR" -r --slurpfile b "$BASELINE" \
        else "ORDINARY" end) ]
   | @tsv
 ' "$CURRENT")" || inert "jq failed while classifying workloads"
-[ -n "$verdicts" ] || inert "classification produced no verdicts"
+[[ -n "$verdicts" ]] || inert "classification produced no verdicts"
 
 echo "bench-regression: $(basename "$CURRENT") vs $(basename "$BASELINE")"
 echo "bench-regression: fail if ratio > ${LOO_FAIL}x baseline ratio, or absolute > ${ABS_FAIL}x baseline mean"
@@ -142,15 +143,17 @@ while IFS=$'\t' read -r name rx ax class; do
   case "$class" in
     UNACCEPTABLE)
       regressed+=("$name")
-      if [ -n "${GITHUB_ACTIONS:-}" ]; then
-        echo "::error title=Benchmark regression::$name is Unacceptable: ratio ${rx}x (limit ${LOO_FAIL}x), absolute ${ax}x (limit ${ABS_FAIL}x)"
+      if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        echo "::error title=Benchmark regression::$name is Unacceptable: ratio ${rx}x (limit ${LOO_FAIL}x), absolute ${ax}x (limit ${ABS_FAIL}x)" >&2
       fi ;;
     EXTRAORDINARY)
       echo "    ^ Extraordinary: real improvement or measurement artefact? Re-cut the baseline only if confirmed." ;;
+    ORDINARY) ;;
+    *) inert "unexpected classification '$class' for '$name'" ;;
   esac
 done <<<"$verdicts"
 
-if [ "${#regressed[@]}" -gt 0 ]; then
+if [[ "${#regressed[@]}" -gt 0 ]]; then
   echo "bench-regression: FAIL - Unacceptable regression in: ${regressed[*]}"
   exit 1
 fi

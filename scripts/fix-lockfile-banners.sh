@@ -11,7 +11,7 @@
 set -euo pipefail
 BANNER="# This workflow is managed by gh actions-lock."
 for f in .github/workflows/*.yml; do
-  if [ "$(head -1 "$f")" = "$BANNER" ]; then
+  if [[ "$(head -1 "$f")" = "$BANNER" ]]; then
     python3 - "$f" <<'PY'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1]); lines = p.read_text().split("\n")

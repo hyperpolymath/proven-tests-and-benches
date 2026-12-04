@@ -234,3 +234,35 @@ fn unloadable_fixture_means_no_check_performed() {
     let mut sink = Vec::new();
     assert_eq!(run_surface(&dir, Surface::ProvenTests, &mut sink).unwrap(), 2);
 }
+
+#[test]
+fn manifests_can_read_fixtures_only_within_the_selected_surface() {
+    let root = tempdir("scope");
+    let surface = root.join("proven-tests");
+    std::fs::create_dir_all(surface.join("fixtures")).unwrap();
+    let report = clean().to_string();
+    std::fs::write(surface.join("fixtures/valid.json"), &report).unwrap();
+    std::fs::write(root.join("other.json"), &report).unwrap();
+
+    let run = |fixture: &str| {
+        let manifest = json!({"cases": [{"id": "scope", "fixture": fixture, "expect": {"valid": true}}]});
+        std::fs::write(surface.join("cases.json"), manifest.to_string()).unwrap();
+        let mut out = Vec::new();
+        let rc = run_surface(&root, Surface::ProvenTests, &mut out).unwrap();
+        (rc, String::from_utf8(out).unwrap())
+    };
+    assert_eq!(run("fixtures/valid.json").0, 0);
+    let refused = |path: &str| {
+        let (rc, out) = run(path);
+        assert_eq!(rc, 2, "{out}");
+        assert!(out.contains("unavailable contract file"), "{out}");
+    };
+    refused("../other.json");
+    refused(root.join("other.json").to_str().unwrap());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("other.json"), surface.join("fixtures/link.json")).unwrap();
+        refused("fixtures/link.json");
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -33,12 +33,12 @@ declare -a FOUND=()
 # ---------------------------------------------------------------------------
 extract() {
     local label="$1" file="$2" expr="$3" version=""
-    if [ ! -f "$file" ]; then
+    if [[ ! -f "$file" ]]; then
         MISSING+=("$label ($file): FILE NOT FOUND")
         return
     fi
     version="$(sed -n "$expr" "$file" | head -1)"
-    if [ -z "$version" ]; then
+    if [[ -z "$version" ]]; then
         MISSING+=("$label ($file): no Idris2 version pin found")
         return
     fi
@@ -83,28 +83,28 @@ for entry in "${FOUND[@]}"; do
     version="${entry%%|*}"; rest="${entry#*|}"
     label="${rest%%|*}"; file="${rest#*|}"
     printf '  %-24s %-8s (%s)\n' "$label" "$version" "$file"
-    if [ -z "$EXPECTED" ]; then
+    if [[ -z "$EXPECTED" ]]; then
         EXPECTED="$version"
-    elif [ "$version" != "$EXPECTED" ]; then
+    elif [[ "$version" != "$EXPECTED" ]]; then
         status=1
     fi
 done
 
-if [ ${#MISSING[@]} -gt 0 ]; then
+if [[ ${#MISSING[@]} -gt 0 ]]; then
     echo
     echo "MISSING PINS:"
     printf '  %s\n' "${MISSING[@]}"
     status=2
 fi
 
-if [ "$status" -eq 1 ]; then
+if [[ "$status" -eq 1 ]]; then
     echo
     echo "FAIL: toolchain pins disagree. Every artefact above must name one version."
     echo "      Reconcile them, then re-run: just check-pins"
     exit 1
 fi
 
-if [ "$status" -eq 2 ]; then
+if [[ "$status" -eq 2 ]]; then
     echo
     echo "FAIL: at least one artefact declares no Idris2 version."
     exit 2
@@ -117,7 +117,7 @@ fi
 if command -v idris2 >/dev/null 2>&1; then
     installed="$(idris2 --version | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p')"
     echo
-    if [ "$installed" = "$EXPECTED" ]; then
+    if [[ "$installed" = "$EXPECTED" ]]; then
         echo "Installed compiler: $installed (agrees)"
     else
         echo "FAIL: installed compiler is $installed but every artefact pins $EXPECTED."

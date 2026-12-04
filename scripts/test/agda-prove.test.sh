@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 p="$root/scripts/agda-prove.sh"; fx="$root/agda/fixtures"
 pass=0; fail=0
 want() { local n="$1" c="$2"; shift 2; "$@" >/dev/null 2>&1; g=$?
-  if [ "$g" -eq "$c" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $n: want $c got $g"; fi; }
+  if [[ "$g" -eq "$c" ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $n: want $c got $g"; fi; }
 want good-file-proves             0 "$p" "$fx/good"
 want false-claim-rejected         1 "$p" "$fx/false-claim"
 want doubtful-file-rejected       1 "$p" "$fx/doubtful"
@@ -33,4 +33,4 @@ want allow-with-reason-control    0 "$root/scripts/agda-doubt-check.sh" --allow 
 want allow-without-file-is-2      2 "$p" --allow
 want missing-target-is-2          2 "$p" "$fx/good" "$tmp/does-not-exist"
 echo "agda-prove self-test: $pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -ge 8 ]
+[[ "$fail" -eq 0 ]] && [[ "$pass" -ge 8 ]]
