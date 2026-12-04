@@ -46,26 +46,28 @@ run_id_of() {
   local parent
   parent="$(basename "$(dirname "$1")")"
   if [[ "$parent" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$parent"
+    printf '%s' "$parent" || return 1
   fi
+  return 0
 }
 
 # validate_run: refuse a run file that is missing, unparseable, or not a
 # well-formed proven-bench v1 document, naming every shape error found.
 validate_run() {
   local f="$1" errs
-  [ -f "$f" ] || die "run file '$f' does not exist"
+  [[ -f "$f" ]] || die "run file '$f' does not exist"
   if ! errs="$(jq -L "$SCRIPT_DIR" -r 'include "bench-stats"; bench_errors[]' "$f")"; then
     die "run file '$f' is not parseable JSON"
   fi
-  if [ -n "$errs" ]; then
+  if [[ -n "$errs" ]]; then
     printf '%s\n' "$errs" | sed "s|^|  $f: |" >&2
     die "run file '$f' is not a well-formed proven-bench v1 document"
   fi
+  return 0
 }
 
-[ "$#" -ge 1 ] || die "usage: $0 <run.json>... (at least $MIN_RUNS)"
-if [ "$#" -lt "$MIN_RUNS" ]; then
+[[ "$#" -ge 1 ]] || die "usage: $0 <run.json>... (at least $MIN_RUNS)"
+if [[ "$#" -lt "$MIN_RUNS" ]]; then
   die "BASELINE BOOTSTRAPPING: $#/$MIN_RUNS runs - the gate would be INERT; supply at least $MIN_RUNS"
 fi
 

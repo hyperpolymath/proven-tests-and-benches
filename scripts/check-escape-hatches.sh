@@ -29,7 +29,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STRIP_AWK="$SCRIPT_DIR/idris2-strip-comments.awk"
 
-if [ "$#" -gt 0 ]; then
+if [[ "$#" -gt 0 ]]; then
   # Test hook: scripts/test-check-escape-hatches.sh scans fixture trees.
   SCOPE=("$@")
 else
@@ -67,18 +67,18 @@ HOLE_PATTERN='(^|[[:space:](=,[])\?[a-zA-Z_][a-zA-Z0-9_'"'"']*'
 
 missing=0
 for dir in "${SCOPE[@]}"; do
-  if [ ! -d "$dir" ]; then
+  if [[ ! -d "$dir" ]]; then
     echo "check-escape-hatches: scope directory '$dir' does not exist" >&2
     missing=1
   fi
 done
-if [ "$missing" -ne 0 ]; then
+if [[ "$missing" -ne 0 ]]; then
   echo "FAIL: NO SCAN WAS PERFORMED — the scan scope is incomplete." >&2
   echo "      A missing directory is not a clean result." >&2
   exit 2
 fi
 
-if [ ! -r "$STRIP_AWK" ]; then
+if [[ ! -r "$STRIP_AWK" ]]; then
   echo "FAIL: NO SCAN WAS PERFORMED — comment stripper '$STRIP_AWK' is missing." >&2
   exit 2
 fi
@@ -124,9 +124,9 @@ while IFS=: read -r f ln _; do
   name=$(sed -n "$((ln + 1))p" "$MIRROR/$f" | sed -E 's/^[[:space:]]*([^[:space:]:]+).*/\1/')
   allowed=0
   for pair in "${COVERING_ALLOWED[@]}"; do
-    [ "$pair" = "$f:$name" ] && allowed=1
+    [[ "$pair" = "$f:$name" ]] && allowed=1
   done
-  if [ "$allowed" -eq 0 ]; then
+  if [[ "$allowed" -eq 0 ]]; then
     echo "$f:$ln: covering $name is not on the I/O allowlist"
     hits=1
   fi
@@ -144,7 +144,7 @@ while IFS= read -r f; do
   fi
 done < <(find "$MIRROR" -name '*.idr' -type f)
 
-if [ "$hits" -ne 0 ]; then
+if [[ "$hits" -ne 0 ]]; then
   echo
   echo "FAIL: proof escape hatch found. Actually-Proven content may not use these."
   echo "      Banned: believe_me, assert_total, assert_smaller, %partial,"

@@ -17,6 +17,7 @@ license = "MPL-2.0"
 description = "Emit and validate a Proven-Tests schema_version-2 run report."
 
 [dependencies]
+cap-std = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
@@ -42,3 +43,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
 # a normal build never fetches it.
 [target.'cfg(creusot)'.dependencies]
 creusot-contracts = "0.7"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"

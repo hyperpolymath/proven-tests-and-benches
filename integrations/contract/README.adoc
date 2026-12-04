@@ -33,6 +33,12 @@ integrations/contract/
 The fixtures are *pure inputs*: expectations live in `cases.json`, never inside
 a fixture, so a fixture cannot assert its own verdict.
 
+The caller selects the contract root. A manifest can read JSON files inside
+its own surface directory. The checker resolves each path through an open
+directory handle and reports exit 2 for unavailable fixtures, including paths
+that leave the surface. The explicit `validate-file` and `emit-report` CLI
+arguments continue to select the caller's input and output files.
+
 == Run the conformance suite
 
 [source,bash]

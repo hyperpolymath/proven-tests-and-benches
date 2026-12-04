@@ -34,7 +34,8 @@ make_run() {
       | { name: .[0], iterations: 100, samples_ns: [ (.[1] | tonumber) ],
           median_ns: (.[1] | tonumber), checksum: true })
     | { schema_version: 1, suite: "proven-bench", reps: 1,
-        commit: "selftest", runner: "selftest", results: . }' > "$out"
+        commit: "selftest", runner: "selftest", results: . }' > "$out" || return 1
+  return 0
 }
 
 # expect: run a command, then assert its exit code equals $2 and its combined
@@ -43,7 +44,7 @@ expect() {
   local label="$1" want_rc="$2" want_re="$3" out rc
   shift 3
   if out="$("$@" 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "$rc" -eq "$want_rc" ] && grep -qE -- "$want_re" <<<"$out"; then
+  if [[ "$rc" -eq "$want_rc" ]] && grep -qE -- "$want_re" <<<"$out"; then
     echo "  PASS  $label (exit $rc)"
     passed=$((passed + 1))
   else
@@ -51,6 +52,7 @@ expect() {
     sed 's/^/        | /' <<<"$out"
     failed=$((failed + 1))
   fi
+  return 0
 }
 
 # refute: assert the combined output of a command does NOT match regex $2.
@@ -67,6 +69,7 @@ refute() {
     echo "  PASS  $label"
     passed=$((passed + 1))
   fi
+  return 0
 }
 
 echo "check-bench-regression self-test"
@@ -134,4 +137,4 @@ expect "baseline records run ids from directory names" 0 '"run_id": "1001"' \
   cat "$WORK/baseline.json"
 
 echo "check-bench-regression self-test: $passed passed, $failed failed"
-[ "$failed" -eq 0 ]
+[[ "$failed" -eq 0 ]]

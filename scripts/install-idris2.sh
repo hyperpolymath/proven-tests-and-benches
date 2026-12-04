@@ -19,18 +19,18 @@ if [[ ! "$IDRIS2_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 IDRIS2_TAG="v${IDRIS2_VERSION#v}"
 # Read-only diagnostic used by callers and regression controls before bootstrap.
-if [ "${1:-}" = "--source-ref" ] && [ "$#" -eq 1 ]; then
+if [[ "${1:-}" = "--source-ref" ]] && [[ "$#" -eq 1 ]]; then
   printf '%s\n' "$IDRIS2_TAG"
   exit 0
 fi
-if [ "$#" -ne 0 ]; then
+if [[ "$#" -ne 0 ]]; then
   echo "install-idris2: usage: install-idris2.sh [--source-ref]" >&2
   exit 2
 fi
 
 
 SUDO=""
-if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+if [[ "$(id -u)" -ne 0 ]]; then SUDO="sudo"; fi
 
 # Package-manager detection (DEBT C-3): the repository's own dev container is
 # Wolfi-based (apk); CI runners are Debian/Ubuntu (apt-get). With only apt-get
@@ -50,7 +50,7 @@ else
   exit 2
 fi
 
-if [ ! -x "$HOME/.idris2/bin/idris2" ]; then
+if [[ ! -x "$HOME/.idris2/bin/idris2" ]]; then
   # Scratch tree: `mktemp -d` with no template. Content_patterns/hardcoded_tmp
   # (CWE-377) flags a predictable `/tmp/<name>` because another process can
   # pre-create it and win the race; a fixed `rm -rf /tmp/Idris2` also deletes

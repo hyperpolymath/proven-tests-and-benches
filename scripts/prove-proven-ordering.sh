@@ -39,7 +39,7 @@ die() {
   exit "$status"
 }
 
-[ "$#" -eq 1 ] || die 2 "usage: $0 <proven_git_checkout>"
+[[ "$#" -eq 1 ]] || die 2 "usage: $0 <proven_git_checkout>"
 proven_root="$1"
 
 pin="$(tr -d '[:space:]' < "$pin_file")"
@@ -57,7 +57,7 @@ trap 'rm -rf "$work"' EXIT
 echo "--- extracting proven src/ at $pin ---"
 mkdir -p "$work/proven"
 git -C "$proven_root" archive "$pin" src | tar -x -C "$work/proven"
-[ -f "$work/proven/src/Proven/SafeOrdering.idr" ] \
+[[ -f "$work/proven/src/Proven/SafeOrdering.idr" ]] \
   || die 2 "src/Proven/SafeOrdering.idr does not exist at $pin"
 
 echo "--- preparing throwaway package prefix ---"
