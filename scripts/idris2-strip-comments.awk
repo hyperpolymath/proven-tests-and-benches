@@ -9,11 +9,11 @@
 # Rules implemented (matching the Idris2 lexer closely enough for a lint):
 #   * `--` outside a string starts a line comment (Idris2 reserves `--`;
 #     operators may not begin with it), so the rest of the line is dropped.
-#   * A line whose first non-whitespace is `|||` is a doc comment: dropped.
+#   * `|||` outside a literal starts documentation through the end of the line.
 #   * `{- ... -}` block comments nest and may span lines: dropped.
-#   * `"..."` strings (with `\"` escapes) are kept verbatim; comment markers
-#     inside a string do not start a comment. A string ending in a line-
-#     continuation backslash stays open across the line break.
+#   * Quoted, raw and multiline strings retain their literal text. An
+#     interpolation re-enters code until its matching brace, including
+#     nested literals, braces and comments.
 #
 # Output preserves line numbers: every input line yields exactly one output
 # line (possibly emptied), so `grep -n` line numbers stay valid.
@@ -21,6 +21,7 @@
 BEGIN {
   state = "code"   # code | block | string
   depth = 0        # block-comment nesting depth
+  strings = 0      # nested strings inside interpolations
 }
 
 {
@@ -29,10 +30,34 @@ BEGIN {
   i = 1
   n = length(line)
   while (i <= n) {
+    if (state == "block-string") {
+      c = substr(line, i, 1)
+      if (c == "\\") { i += 2; continue }
+      if (c == "\"") state = "block"
+      i++
+      continue
+    }
     if (state == "block") {
+      # Idris 0.7's toEndComment also recognises strings and line comments
+      # within a block. Delimiters quoted in either do not alter its depth.
+      if (substr(line, i, 1) == "'") {
+        if (substr(line, i + 1, 1) == "\\" && substr(line, i + 3, 1) == "'") {
+          i += 4
+          continue
+        }
+        if (substr(line, i + 2, 1) == "'") { i += 3; continue }
+      }
+      if (substr(line, i, 1) == "\"") { state = "block-string"; i++; continue }
+      if (substr(line, i, 2) == "--") {
+        while (substr(line, i + 1, 1) == "-") i++
+        if (substr(line, i + 1, 1) != "}") break
+      }
       if (substr(line, i, 2) == "{-") {
-        depth++          # Idris2 block comments nest
+        depth++
         i += 2
+        while (substr(line, i, 1) == "-") i++
+        # singleBrace in the Idris lexer accepts a nested empty block.
+        if (substr(line, i, 1) == "}") { depth--; i++ }
       } else if (substr(line, i, 2) == "-}") {
         depth--
         i += 2
@@ -43,24 +68,52 @@ BEGIN {
       continue
     }
     if (state == "string") {
-      c = substr(line, i, 1)
-      out = out c
-      if (c == "\\") {
-        out = out substr(line, i + 1, 1)
-        i += 2
-        continue
+      escape = "\\" hashes[strings]
+      end = closing[strings]
+      if (substr(line, i, length(escape)) == escape) {
+        marker = substr(line, i + length(escape), 1)
+        out = out escape marker
+        i += length(escape) + 1
+        if (marker == "{") { braces[strings] = 1; state = "code" }
+      } else if (substr(line, i, length(end)) == end) {
+        out = out end
+        i += length(end)
+        strings--
+        state = "code"
+      } else {
+        out = out substr(line, i, 1)
+        i++
       }
-      if (c == "\"") state = "code"
-      i++
       continue
     }
     # code state
-    if (out ~ /^[[:space:]]*$/ && substr(line, i, 3) == "|||") break  # doc comment line
+    if (substr(line, i, 3) == "|||") break
     two = substr(line, i, 2)
-    if (two == "{-") { state = "block"; depth = 1; i += 2; continue }
+    if (two == "{-") {
+      if (out ~ /[^[:space:]]$/) out = out " "
+      state = "block"
+      depth = 1
+      i += 2
+      while (substr(line, i, 1) == "-") i++
+      continue
+    }
     if (two == "--") break                                            # line comment
     c = substr(line, i, 1)
-    if (c == "\"") { state = "string"; out = out c; i++; continue }
+    if (c == "\"" || c == "#") {
+      start = i
+      while (substr(line, i, 1) == "#") i++
+      if (substr(line, i, 1) == "\"") {
+        strings++
+        hashes[strings] = substr(line, start, i - start)
+        delimiter = (substr(line, i) ~ /^"""[[:space:]]*$/ ? "\"\"\"" : "\"")
+        closing[strings] = delimiter hashes[strings]
+        braces[strings] = 0
+        state = "string"
+        i += length(delimiter)
+      }
+      out = out substr(line, start, i - start)
+      continue
+    }
     # Character literal ('a', '\n', '\''): a quote inside it must not open
     # string state. Keep it verbatim.
     if (c == "'") {
@@ -78,10 +131,12 @@ BEGIN {
       i++
       continue
     }
+    if (strings && braces[strings] > 0) {
+      if (c == "{") braces[strings]++
+      if (c == "}" && --braces[strings] == 0) state = "string"
+    }
     out = out c
     i++
   }
-  # A string cannot span lines unless the line ends in a continuation backslash.
-  if (state == "string" && line !~ /\\$/) state = "code"
   print out
 }

@@ -24,6 +24,13 @@ supply a proof ladder or certify full taxonomy coverage.
 
 == Enforcement in the schema-v2 downstream contract
 
+Ruling D176 fixes category identity independently of the category's position.
+The Idris producer writes the existing schema-v2 strings through `categoryId`.
+`categoryIdRoundTrip` proves that decoding the ID recovers the original
+constructor for every category. A collision therefore fails the library build.
+The compatibility proof also fixes the historical string for each named
+constructor, so swapping two distinct IDs fails the build. A change to a display label can be made in `Show` without changing a receipt.
+
 The immutable schema-v2 axis identifiers are pinned at
 `integrations/contract/proven-tests/taxonomy-v2.json`. The Rust reader and
 the existing legacy checker/producer consume this same file. Neither accepts

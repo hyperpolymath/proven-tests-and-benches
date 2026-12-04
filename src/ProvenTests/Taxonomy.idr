@@ -7,7 +7,9 @@ module ProvenTests.Taxonomy
 
 import public ProvenTests.Types
 import ProvenTests.Classification
+import Data.List
 import Data.List.Elem
+import Data.Maybe
 
 %default total
 
@@ -120,6 +122,53 @@ allTestCategories = [
   MutationTest, FuzzTest, ContractInvariantTest, RegressionTest,
   ChaosResilienceTest, CompatibilityTest, ProofRegressionTest, TypeSafeTest
 ]
+
+--/ Decode a schema-v2 identifier from the same mapping used to emit it.
+public export
+categoryFromId : String -> Maybe TestCategory
+categoryFromId key = find (\c => categoryId c == key) allTestCategories
+
+--/ A left inverse rules out collisions between distinct categories.
+public export
+categoryIdRoundTrip : (c : TestCategory) -> categoryFromId (categoryId c) = Just c
+categoryIdRoundTrip UnitTest = Refl
+categoryIdRoundTrip PointToPoint = Refl
+categoryIdRoundTrip EndToEnd = Refl
+categoryIdRoundTrip BuildTest = Refl
+categoryIdRoundTrip ExecutionRuntime = Refl
+categoryIdRoundTrip ReflexiveTest = Refl
+categoryIdRoundTrip LifecycleTest = Refl
+categoryIdRoundTrip SmokeTest = Refl
+categoryIdRoundTrip PropertyBasedTest = Refl
+categoryIdRoundTrip MutationTest = Refl
+categoryIdRoundTrip FuzzTest = Refl
+categoryIdRoundTrip ContractInvariantTest = Refl
+categoryIdRoundTrip RegressionTest = Refl
+categoryIdRoundTrip ChaosResilienceTest = Refl
+categoryIdRoundTrip CompatibilityTest = Refl
+categoryIdRoundTrip ProofRegressionTest = Refl
+categoryIdRoundTrip TypeSafeTest = Refl
+
+--/ Equal wire identifiers identify the same category.
+public export
+categoryIdInjective : (x, y : TestCategory) -> categoryId x = categoryId y -> x = y
+categoryIdInjective x y same = injective $
+  trans (sym $ categoryIdRoundTrip x)
+        (trans (cong categoryFromId same) (categoryIdRoundTrip y))
+
+-- Historical schema-v2 associations. An injective permutation would still
+-- round-trip, but would change what existing receipts say. Name the inputs
+-- explicitly so changing the traversal order never changes this check.
+schemaV2CategoryCompatibility :
+  map Types.categoryId
+    [ UnitTest, PointToPoint, EndToEnd, BuildTest, ExecutionRuntime, ReflexiveTest
+    , LifecycleTest, SmokeTest, PropertyBasedTest, MutationTest, FuzzTest
+    , ContractInvariantTest, RegressionTest, ChaosResilienceTest, CompatibilityTest
+    , ProofRegressionTest, TypeSafeTest ] =
+    [ "Unit", "P2P", "E2E", "Build", "Execution", "Reflexive", "Lifecycle", "Smoke"
+    , "Property", "Mutation", "Fuzz", "Contract", "Regression", "Chaos"
+    , "Compatibility", "Proof-Regression", "Type-Safe" ]
+schemaV2CategoryCompatibility = Refl
 
 --/ Get all test aspects
 public export
