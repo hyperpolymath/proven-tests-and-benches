@@ -57,9 +57,9 @@ tokens and are not referenced by any pipeline. `+container/README.adoc+`
 says so itself. They are listed here so their presence is not mistaken
 for working infrastructure.
 
-=== The six packages
+=== The seven packages
 
-This repository builds *six* Idris2 packages, not one. They are
+This repository builds *seven* Idris2 packages, not one. They are
 separate because the dependency direction matters:
 
 [width="100%",cols="34%,33%,33%",options="header",]
@@ -74,6 +74,9 @@ separate because the dependency direction matters:
 Actually-Proven) |the installed library
 
 |`+benchmarks/benchmark.ipkg+` |`+proven-bench+` |the installed library
+
+|`+benchmarks/shell-timer/template-bench.ipkg+` |`+template-bench+` (draft; times
+shell commands, no dependency on the library) |—
 
 |`+integrations/proven/proven-subject.ipkg+` |`+proven-subject-report+`
 |the installed library
