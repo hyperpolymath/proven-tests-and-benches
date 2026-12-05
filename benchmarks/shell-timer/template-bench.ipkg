@@ -1,0 +1,6 @@
+package template-bench
+version = 0.1.0
+sourcedir = "."
+modules = ShellTimer, TemplateBench
+main = TemplateBench
+executable = "template-bench"

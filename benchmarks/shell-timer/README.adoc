@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= shell-timer: time shell commands in Idris2
+
+`ShellTimer.idr` times shell commands with the monotonic clock and prints
+proven-bench JSON v1 (the schema `scripts/check-bench-regression.sh` reads).
+`TemplateBench.idr` is a variant in the style of `Benchmark.idr`: a frozen
+`WORKLOADS` list, `REPS = 5`, `--json PATH`, checksum asserted after the JSON
+is written. It carries the four RSR template gate workloads.
+
+Build: `idris2 --build template-bench.ipkg` in this directory.
+Run: `build/exec/template-bench --json out.json REPO_ROOT COMMIT`.
+
+Exit codes: 0 all workloads ran clean, 1 a command failed, 2 setup error.
+
+== Status
+
+* Draft. Not wired into `scripts/ci-build.sh` or `ci.yml`. Wiring and the
+  silence and firing fixtures wait on the owner's ruling in issue 145.
+* Totality: `%default total`, with one `assert_total` in the `ROOT`
+  substitution helper in `TemplateBench.idr`. No proof is claimed.
+* Not proven to match the bash bench beyond the runs recorded in the PR.
