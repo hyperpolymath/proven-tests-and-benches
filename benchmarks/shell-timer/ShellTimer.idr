@@ -47,7 +47,12 @@ jstr s = "\"" ++ concatMap esc (unpack s) ++ "\""
     esc '"'  = "\\\""
     esc '\\' = "\\\\"
     esc '\n' = "\\n"
-    esc c    = singleton c
+    esc c    = if ord c < 32 then "\\u00" ++ hex2 (ord c) else singleton c
+      where
+        hexd : Int -> Char
+        hexd d = if d < 10 then chr (48 + d) else chr (87 + d)
+        hex2 : Int -> String
+        hex2 n = pack [hexd (n `div` 16), hexd (n `mod` 16)]
 
 ||| Same field names and key order the template bench emits, so
 ||| check-bench-regression.sh reads it unchanged.
@@ -73,7 +78,7 @@ toNanos c = seconds c * 1000000000 + nanoseconds c
 timeOnce : String -> IO (Bool, Integer)
 timeOnce cmd = do
   start <- clockTime Monotonic
-  code  <- system (cmd ++ " >/dev/null 2>&1")
+  code  <- system ("( " ++ cmd ++ "\n) >/dev/null 2>&1")
   end   <- clockTime Monotonic
   pure (code == 0, toNanos end - toNanos start)
 
@@ -101,7 +106,7 @@ main = do
   case args of
     (_ :: nStr :: commit :: specs@(_ :: _)) =>
       case (parsePositive nStr, traverse splitSpec specs) of
-        (Just n, Just kvs) => do
+        (Just n, Just kvs) => if n < 1 then do putStrLn usage; exitWith (ExitFailure 2) else do
           rs <- traverse (\(k, c) => timeCommand k (cast {from = Integer} n) c) kvs
           putStrLn (runJSON commit rs)
           exitWith (if all checksum rs then ExitSuccess else ExitFailure 1)

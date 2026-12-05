@@ -30,11 +30,15 @@ WORKLOADS =
   , ("root_shape", "bash ROOT/scripts/check-root-shape.sh ROOT")
   ]
 
+||| Single-quote for the shell; embedded apostrophes become '\''.
+quote : String -> String
+quote s = "'" ++ concatMap (\c => if c == '\'' then "'\\''" else pack [c]) (unpack s) ++ "'"
+
 subst : String -> String -> String
 subst root s = pack (go (unpack s))
   where
     r : List Char
-    r = unpack root
+    r = unpack (quote root)
     go : List Char -> List Char
     go ('R' :: 'O' :: 'O' :: 'T' :: rest) = r ++ go rest
     go (c :: rest) = c :: go rest
