@@ -95,7 +95,6 @@ splitSpec s = case break (== '=') (unpack s) of
 usage : String
 usage = "usage: shell-timer SAMPLES COMMIT name=command [name=command ...]"
 
-covering
 main : IO ()
 main = do
   args <- getArgs

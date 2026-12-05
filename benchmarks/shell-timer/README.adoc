@@ -16,6 +16,5 @@ Exit codes: 0 all workloads ran clean, 1 a command failed, 2 setup error.
 
 * Draft. Not wired into `scripts/ci-build.sh` or `ci.yml`. Wiring and the
   silence and firing fixtures wait on the owner's ruling in issue 145.
-* Totality: `%default total`, with one `assert_total` in the `ROOT`
-  substitution helper in `TemplateBench.idr`. No proof is claimed.
+* Totality: `%default total` in every file. No `assert_total` and no `covering`; the suite escape-hatch gate (`scripts/check-escape-hatches.sh`) passes locally. No proof is claimed.
 * Not proven to match the bash bench beyond the runs recorded in the PR.

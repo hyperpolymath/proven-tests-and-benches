@@ -36,7 +36,7 @@ subst root s = pack (go (unpack s))
     r : List Char
     r = unpack root
     go : List Char -> List Char
-    go ('R' :: 'O' :: 'O' :: 'T' :: rest) = r ++ assert_total (go rest)
+    go ('R' :: 'O' :: 'O' :: 'T' :: rest) = r ++ go rest
     go (c :: rest) = c :: go rest
     go [] = []
 
@@ -44,7 +44,6 @@ human : Result -> String
 human r = name r ++ ": " ++ show (medianNs r) ++ " ns median of " ++ show (samples r)
           ++ " samples [checksum=" ++ show (checksum r) ++ "]"
 
-covering
 main : IO ()
 main = do
   args <- getArgs
