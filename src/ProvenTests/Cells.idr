@@ -316,6 +316,292 @@ mutationFixtures =
                       "a battery killing at most one mutant of five must score under 80%"))
 
 -- =============================================================================
+-- BATCH 2: the pure checks (enumerations, labels, predicates, classifiers, counts)
+-- =============================================================================
+-- Every definition here is a reference (an independent restatement, written from the
+-- specification) or a sample domain. A domain is part of the declared fault model: a
+-- mutation that no sampled input can tell from the reference is excluded as
+-- equivalent, so the domains are chosen to contain the inputs the defects live at.
+
+refCats : List TestCategory
+refCats = [ UnitTest, PointToPoint, EndToEnd, BuildTest, ExecutionRuntime, ReflexiveTest
+          , LifecycleTest, SmokeTest, PropertyBasedTest, MutationTest, FuzzTest
+          , ContractInvariantTest, RegressionTest, ChaosResilienceTest, CompatibilityTest
+          , ProofRegressionTest, TypeSafeTest ]
+
+refAspects : List TestAspect
+refAspects = [ Dependability, Security, Usability, Interoperability, Safety, Performance
+             , Functionality, Versability, Accessibility, Maintainability, Privacy
+             , Observability, Reproducibility, Portability ]
+
+refLevels : List KategoriaLevel
+refLevels = [L1, L2, L3, L4, L5, L6, L7, L8, L9, L10, L11, L12]
+
+-- build-taxonomy-cardinality: 17 categories and 14 aspects, each exactly once. A bare
+-- length check cannot see an item overwritten by another (same length), so the payload
+-- also demands distinctness.
+sameTax : (List TestCategory, List TestAspect) -> (List TestCategory, List TestAspect) -> Bool
+sameTax (c, a) (c', a') = c == c' && a == a'
+
+taxPair : Specimens (List TestCategory, List TestAspect)
+taxPair =
+  let same = sameTax
+      ref  = (refCats, refAspects)
+      ms   = pairMutators listMutators listMutators
+  in MkSpecimens
+       (\(c, a) => length c == 17 && length a == 14 && distinctBy id c && distinctBy id a)
+       ref same ms (wholeFamily ms same ref)
+       "literal list of the 17 categories and the 14 aspects"
+
+-- build-aspect-labels-nonempty / smoke-show-nonempty: every label is non-empty AND
+-- distinct (a constant non-empty label would otherwise pass).
+aspectLabels : Specimens (TestAspect -> String)
+aspectLabels =
+  let ref = \a => show (length (takeWhile (/= a) refAspects))
+      same = sameLabelsOn refAspects
+      ms = labelMutators (==) refAspects
+  in MkSpecimens (\f => all (\a => f a /= "") refAspects && distinctBy f refAspects)
+       ref same ms (filter (/= "garble-first") (wholeFamily ms same ref))
+       "label = position in the literal aspect list (independent of Show); garbled-but-non-empty content is residue: the cell claims non-empty and distinct only"
+
+categoryLabels : Specimens (TestCategory -> String)
+categoryLabels =
+  let ref = \c => show (length (takeWhile (/= c) refCats))
+      same = sameLabelsOn refCats
+      ms = labelMutators (==) refCats
+  in MkSpecimens (\f => all (\c => f c /= "") refCats && distinctBy f refCats)
+       ref same ms (filter (/= "garble-first") (wholeFamily ms same ref))
+       "label = position in the literal category list (independent of Show); garbled-but-non-empty content is residue: the cell claims non-empty and distinct only"
+
+-- compat-show-roundtrip: decimal digits for finite values, "inf" for infinity.
+showDom : List ExtNat
+showDom = [Fin 0, Fin 7, Fin 42, PosInf]
+
+refExtLabel : ExtNat -> String
+refExtLabel PosInf = "inf"
+refExtLabel (Fin 0) = "0"
+refExtLabel (Fin 7) = "7"
+refExtLabel (Fin 42) = "42"
+refExtLabel (Fin _) = "other"
+
+extShow : Specimens (ExtNat -> String)
+extShow =
+  let ref = refExtLabel
+      same = sameLabelsOn showDom
+      ms = labelMutators (==) showDom
+  in MkSpecimens
+       (\f => f (Fin 0) == "0" && f (Fin 7) == "7" && f (Fin 42) == "42" && f PosInf == "inf")
+       ref same ms (wholeFamily ms same ref)
+       "table of the four sampled values (independent of Show); garbled-but-non-empty content is residue: the cell claims non-empty and distinct only"
+
+
+-- compat-kategoria-levels: twelve distinct levels.
+levelList : Specimens (List KategoriaLevel)
+levelList =
+  let same = sameListBy show
+  in MkSpecimens (\ls => length ls == 12 && distinctBy show ls)
+       refLevels same listMutators (wholeFamily listMutators same refLevels)
+       "literal L1..L12"
+
+-- Ceremony predicates over a sample domain chosen to contain each failure position.
+stepKey : CeremonyStep -> String
+stepKey (Initiate s)     = "I:" ++ s
+stepKey (Authenticate s) = "A:" ++ s
+stepKey (Validate s)     = "V:" ++ s
+stepKey (Confirm s)      = "C:" ++ s
+stepKey (Complete s)     = "D:" ++ s
+
+eqCeremony : Ceremony -> Ceremony -> Bool
+eqCeremony (MkCeremony a) (MkCeremony b) = map stepKey a == map stepKey b
+
+ceremonyDom : List Ceremony
+ceremonyDom =
+  [ validCeremony
+  , invalidCeremony
+  , MkCeremony []
+  , MkCeremony [Complete "a", Initiate "b"]
+  , MkCeremony [Initiate "a", Complete "b"]
+  , MkCeremony [Initiate "a", Authenticate "b", Validate "c", Confirm "d"]
+  , MkCeremony [Initiate "a", Validate "c", Authenticate "b", Confirm "d", Complete "e"]
+  ]
+
+ceremonyPred : Mutators (Ceremony -> Bool)
+ceremonyPred = predMutators eqCeremony ceremonyDom
+
+refStarts : Ceremony -> Bool
+refStarts (MkCeremony (Initiate _ :: _)) = True
+refStarts _                              = False
+
+refEnds : Ceremony -> Bool
+refEnds (MkCeremony ss) = case reverse ss of
+                            (Complete _ :: _) => True
+                            _                 => False
+
+stepRank : CeremonyStep -> Nat
+stepRank (Initiate _)     = 0
+stepRank (Authenticate _) = 1
+stepRank (Validate _)     = 2
+stepRank (Confirm _)      = 3
+stepRank (Complete _)     = 4
+
+refOrder : Ceremony -> Bool
+refOrder (MkCeremony ss) = map stepRank ss == [0, 1, 2, 3, 4]
+
+sameBounds : (Ceremony -> Bool, Ceremony -> Bool) -> (Ceremony -> Bool, Ceremony -> Bool) -> Bool
+sameBounds (s, e) (s', e') = agreeOn ceremonyDom s s' && agreeOn ceremonyDom e e'
+
+ceremonyBounds : Specimens (Ceremony -> Bool, Ceremony -> Bool)
+ceremonyBounds =
+  let ms = pairMutators ceremonyPred ceremonyPred
+      same = sameBounds
+      ref = (refStarts, refEnds)
+  in MkSpecimens
+       (\(s, e) => map s ceremonyDom == [True, False, False, False, True, True, True]
+                && map e ceremonyDom == [True, False, False, False, True, False, True])
+       ref same ms (wholeFamily ms same ref)
+       "independent starts/ends predicates; seven sampled ceremonies"
+
+ceremonyOrder : Specimens (Ceremony -> Bool)
+ceremonyOrder =
+  let same = agreeOn ceremonyDom
+  in MkSpecimens
+       (\f => map f ceremonyDom == [True, False, False, False, False, False, False])
+       refOrder same ceremonyPred (wholeFamily ceremonyPred same refOrder)
+       "rank list [0,1,2,3,4]; seven sampled ceremonies"
+
+-- contract-effect-state: State requires Read and Write.
+effDom : List EffectStack
+effDom = [ [], [Pure], [Read, Write], [State, Read, Write], [State], [State, Read]
+         , [State, Write], [Read, State, Write], [State, Exception] ]
+
+effectState : Specimens (EffectStack -> Bool)
+effectState =
+  let ms = predMutators (==) effDom
+      same = agreeOn effDom
+      ref = \xs => case (elem State xs, elem Read xs, elem Write xs) of
+                     (True, False, _) => False
+                     (True, _, False) => False
+                     _                => True
+  in MkSpecimens
+       (\f => map f effDom == [True, True, True, True, False, False, False, True, False])
+       ref same ms (wholeFamily ms same ref)
+       "case split on (State, Read, Write) membership; nine sampled stacks"
+
+-- contract-baton-routing: route by tropical cost, carrying the winner's provenance.
+-- The provenances differ (Unproven vs Provisionally-Proven), so a router that picks the
+-- right cost but carries the other Baton's evidence is observable.
+batonCoord : ZigzagCoord
+batonCoord = MkCoord CoEvaluation Collective EndToEnd Dependability
+
+bCheap, bDear, bInf : BatonSpec
+bCheap = MkBatonSpec batonCoord PUnproven (Fin 2)
+bDear  = MkBatonSpec batonCoord (provenance provenTestsMetadata) (Fin 9)
+bInf   = MkBatonSpec batonCoord PUnproven PosInf
+
+batonSample : List BatonSpec
+batonSample = [bCheap, bDear, bInf]
+
+BatonRoute : Type
+BatonRoute = BatonSpec -> BatonSpec -> BatonSpec
+
+batonMutators : Mutators BatonRoute
+batonMutators f =
+  [ MkMutant "swap-arguments" (\x, y => f y x)
+  , MkMutant "left-projection" (\x, _ => x)
+  , MkMutant "right-projection" (\_, y => y)
+  , MkMutant "pick-dearer" (\x, y => if lteEN (cost x) (cost y) then y else x)
+  , MkMutant "cost-of-cheaper-provenance-of-other"
+      (\x, y => let r = f x y
+                    o = if cost r == cost x then y else x
+                in { provenance := provenance o } r)
+  ]
+
+sameRoute : BatonRoute -> BatonRoute -> Bool
+sameRoute f g = all (\(x, y) => cost (f x y) == cost (g x y)
+                              && batonStatus (f x y) == batonStatus (g x y))
+                    [ (x, y) | x <- batonSample, y <- batonSample ]
+
+refRoute : BatonRoute
+refRoute = \x, y => case (cost x, cost y) of
+                      (PosInf, _)    => y
+                      (_, PosInf)    => x
+                      (Fin a, Fin b) => if a <= b then x else y
+
+batonRouting : Specimens BatonRoute
+batonRouting =
+  MkSpecimens
+    (\f => cost (f bCheap bDear) == Fin 2 && batonStatus (f bCheap bDear) == Unproven
+        && cost (f bDear bCheap) == Fin 2 && batonStatus (f bDear bCheap) == Unproven
+        && cost (f bInf bDear) == Fin 9 && batonStatus (f bInf bDear) == batonStatus bDear
+        && cost (f bDear bInf) == Fin 9 && batonStatus (f bDear bInf) == batonStatus bDear)
+    refRoute sameRoute batonMutators (wholeFamily batonMutators sameRoute refRoute)
+    "case split on the two costs; three sampled Batons with two provenances"
+
+-- Classifier cells. The subject is the metadata the classifier produces. The mutants are
+-- the same test classified as each OTHER status, so the payload must say "exactly this
+-- status", not merely "is this status".
+unpM, provM, actM : TestMetadata
+unpM  = classifyUnproven (mkId "x") "x" specimen
+provM = classifyProvisionallyProven (mkId "x") "x" provenTestsFrameworkProof (cert "x") specimen
+actM  = classifyActuallyProven (mkId "x") "x" metaLadder (designProof "x" "y" [] []) (cert "x") specimen
+
+statusMutators : Mutators TestMetadata
+statusMutators _ =
+  [ MkMutant "classified-as-unproven" unpM
+  , MkMutant "classified-as-provisional" provM
+  , MkMutant "classified-as-actual" actM ]
+
+sameStatus : TestMetadata -> TestMetadata -> Bool
+sameStatus a b = getProvenStatus a == getProvenStatus b
+
+exactlyUnproven, exactlyProvisional, exactlyActual : TestMetadata -> Bool
+exactlyUnproven m    = isUnproven m && not (isProvisionallyProven m) && not (isActuallyProven m)
+exactlyProvisional m = isProvisionallyProven m && not (isUnproven m) && not (isActuallyProven m)
+exactlyActual m      = isActuallyProven m && not (isUnproven m) && not (isProvisionallyProven m)
+
+refUnp, refProv, refAct : TestMetadata
+refUnp  = MkTestMetadata (mkId "ref") "ref" Nothing Nothing Nothing specimen PUnproven
+refProv = MkTestMetadata (mkId "ref") "ref" Nothing Nothing Nothing specimen
+            (PProvisionallyProven (MkProvisionalEvidence provenTestsFrameworkProof (cert "ref")))
+refAct  = MkTestMetadata (mkId "ref") "ref" Nothing Nothing Nothing specimen
+            (PActuallyProven (MkActualEvidence metaLadder (designProof "ref" "y" [] []) (cert "ref")))
+
+classifierSpec : (TestMetadata -> Bool) -> TestMetadata -> String -> Specimens TestMetadata
+classifierSpec p ref note =
+  MkSpecimens p ref sameStatus statusMutators (wholeFamily statusMutators sameStatus ref) note
+
+-- Counts over lists. Domains contain a repeat (raw length != distinct count) and a
+-- same-cell-different-phase pair (coverage is per category x aspect, not per coordinate).
+cA, cA2, cB : ZigzagCoord
+cA  = MkCoord CoEvaluation Thing UnitTest Safety
+cA2 = MkCoord CoDesign Collective UnitTest Safety
+cB  = MkCoord CoEvaluation Thing FuzzTest Privacy
+
+coverageDom : List (List ZigzagCoord)
+coverageDom = [[], [cA], [cA, cA], [cA, cA2], [cA, cB]]
+
+coverageCount : Specimens (List ZigzagCoord -> Nat)
+coverageCount =
+  let same = sameMeasureOn coverageDom
+      ref = \xs => length (nub (map (\(MkCoord _ _ c a) => (c, a)) xs))
+  in MkSpecimens (\f => map f coverageDom == [0, 1, 1, 1, 2])
+       ref same measureMutators (wholeFamily measureMutators same ref)
+       "count of distinct (category, aspect) pairs"
+
+reportOf : TestMetadata -> TestReport
+reportOf m = MkTestReport m Passed "t" Nothing
+
+reportDom : List (List TestReport)
+reportDom = [[], [reportOf unpM], [reportOf unpM, reportOf provM, reportOf actM], [reportOf unpM, reportOf unpM]]
+
+reportTotal : Specimens (List TestReport -> Nat)
+reportTotal =
+  let same = sameMeasureOn reportDom
+  in MkSpecimens (\f => map f reportDom == [0, 1, 3, 2])
+       length same measureMutators (wholeFamily measureMutators same length)
+       "number of reports"
+
+-- =============================================================================
 -- THE CELLS
 -- =============================================================================
 
@@ -325,8 +611,9 @@ cellTests =
   [ -- existing tests, now bound to coordinates
     ioc (K CoImplementation Collective EndToEnd Dependability) "e2e-framework-pipeline" runE2ETest
   , ac  (K CoDevelopment Thing ProofRegressionTest Dependability) "tropical-semiring-laws" tropLadder tropicalLawsHold
-  , pc  (K CoEvaluation Collective ReflexiveTest Maintainability) "self-classification"
-        (getProvenStatus provenTestsMetadata == ProvisionallyProven)
+  , pcf (K CoEvaluation Collective ReflexiveTest Maintainability) "self-classification"
+        (classifierSpec exactlyProvisional refProv "MkTestMetadata built directly with PProvisionallyProven")
+        provenTestsMetadata
     -- the nine type-safe category suites, one aspect each
   , pc  (K CoDevelopment Thing TypeSafeTest Functionality)    "typesafe-tropical"      runTropicalTests
   , pc  (K CoDesign Collective TypeSafeTest Privacy)          "typesafe-epistemic"     runEpistemicTests
@@ -356,10 +643,12 @@ cellTests =
                         (\(l1, o1), (l2, o2) => sameLeOp l1 l2 && sameBinOp o1 o2) (refLte, refOplus))
            "the order and min, each independently specified: they must agree")
         (lteEN, oplus)
-  , pc  (K CoImplementation Thing BuildTest Maintainability) "build-taxonomy-cardinality"
-        (length allTestCategories == 17 && length allTestAspects == 14)
-  , uc  (K CoImplementation Thing BuildTest Accessibility) "build-aspect-labels-nonempty"
-        (all (\a => show a /= "") allTestAspects)
+  , pcf (K CoImplementation Thing BuildTest Maintainability) "build-taxonomy-cardinality"
+        taxPair
+        (allTestCategories, allTestAspects)
+  , ucf (K CoImplementation Thing BuildTest Accessibility) "build-aspect-labels-nonempty"
+        aspectLabels
+        (the (TestAspect -> String) show)
   , pcf (K CoEvaluation Thing ExecutionRuntime Functionality) "exec-cheapest"
         (MkSpecimens
            (\pick => pick (Fin 9 ::: [Fin 4, Fin 1, Fin 7]) == Fin 1
@@ -368,18 +657,21 @@ cellTests =
            refCheapest samePick pickMutators (wholeFamily pickMutators samePick refCheapest)
            "an independent cheapest-of-a-list; the subject is `cheapest` itself")
         cheapest
-  , pc  (K CoEvaluation Collective LifecycleTest Observability) "lifecycle-ceremony-bounds"
-        (ceremonyStartsProperly validCeremony && ceremonyEndsProperly validCeremony)
-  , pc  (K CoEvaluation Collective LifecycleTest Functionality) "lifecycle-ceremony-order"
-        (ceremonyHasRequiredOrder validCeremony)
+  , pcf (K CoEvaluation Collective LifecycleTest Observability) "lifecycle-ceremony-bounds"
+        ceremonyBounds
+        (ceremonyStartsProperly, ceremonyEndsProperly)
+  , pcf (K CoEvaluation Collective LifecycleTest Functionality) "lifecycle-ceremony-order"
+        ceremonyOrder
+        ceremonyHasRequiredOrder
   , ucf (K CoEvaluation Human SmokeTest Functionality) "smoke-oplus-identity"
         (MkSpecimens
            (\op => op PosInf (Fin 1) == Fin 1 && op (Fin 1) PosInf == Fin 1)
            refOplus sameBinOp binOpMutators (wholeFamily binOpMutators sameBinOp refOplus)
            "independent min; PosInf is the identity on both sides")
         oplus
-  , uc  (K CoEvaluation Human SmokeTest Usability) "smoke-show-nonempty"
-        (show EndToEnd /= "")
+  , ucf (K CoEvaluation Human SmokeTest Usability) "smoke-show-nonempty"
+        categoryLabels
+        (the (TestCategory -> String) show)
     -- ── THIN CELLS ────────────────────────────────────────────────────────
     -- The five cells below are honest small assertions wearing category labels
     -- they do not satisfy. Until 2026-08-07 every one used `pc`, stamping it
@@ -421,10 +713,12 @@ cellTests =
            ["right-projection", "sum", "maximum"]
            "independent Nat min; never exceeds the first operand")
         minN
-  , pc  (K CoDesign Collective ContractInvariantTest Interoperability) "contract-baton-routing"
-        batonContractHolds
-  , pc  (K CoDesign Collective ContractInvariantTest Safety) "contract-effect-state"
-        (effectStateImpliesReadWrite stateStack)
+  , pcf (K CoDesign Collective ContractInvariantTest Interoperability) "contract-baton-routing"
+        batonRouting
+        cheaperBaton
+  , pcf (K CoDesign Collective ContractInvariantTest Safety) "contract-effect-state"
+        effectState
+        effectStateImpliesReadWrite
   , pcf (K CoEvaluation Collective RegressionTest Maintainability) "regression-min-identity-is-inf"
         (MkSpecimens
            (\op => op (Fin 10) PosInf == Fin 10 && op PosInf (Fin 10) == Fin 10)
@@ -440,10 +734,12 @@ cellTests =
            refCheapest samePick pickMutators (wholeFamily pickMutators samePick refCheapest)
            "an independent cheapest-of-a-list, with PosInf in either position; the subject is `cheapest`")
         cheapest
-  , pc  (K CoImplementation Thing CompatibilityTest Portability) "compat-show-roundtrip"
-        (show (Fin 42) == "42" && show PosInf == "inf")
-  , pc  (K CoImplementation Thing CompatibilityTest Versability) "compat-kategoria-levels"
-        (length allKategoriaLevels == 12)
+  , pcf (K CoImplementation Thing CompatibilityTest Portability) "compat-show-roundtrip"
+        extShow
+        (the (ExtNat -> String) show)
+  , pcf (K CoImplementation Thing CompatibilityTest Versability) "compat-kategoria-levels"
+        levelList
+        allKategoriaLevels
     -- meta: the framework's own claims, machine-checked + run
   , ac  (K CoEvaluation Thing ReflexiveTest Dependability) "meta-coverage-laws"
         metaLadder metaLemmasSpotCheck
@@ -462,16 +758,21 @@ cellTests =
     -- cells were relabelled Reflexive: a classify->isX round-trip exercises
     -- the framework's own classification machinery (cf. the existing
     -- self-classification cell), not a point-to-point seam.
-  , pc  (K CoEvaluation Thing UnitTest Observability) "unit-report-empty"
-        (totalCount (generateClassificationSummary []) == 0)
-  , pc  (K CoEvaluation Thing UnitTest Maintainability) "unit-coverage-empty"
-        (coveredCatAspect [] == 0)
-  , pc  (K CoEvaluation Thing ReflexiveTest Versability) "reflexive-classify-unproven"
-        (isUnproven (classifyUnproven (mkId "x") "x" specimen))
-  , pc  (K CoEvaluation Collective ReflexiveTest Security) "reflexive-classify-provisional"
-        (isProvisionallyProven (classifyProvisionallyProven (mkId "x") "x" provenTestsFrameworkProof (cert "x") specimen))
-  , pc  (K CoEvaluation Collective ReflexiveTest Safety) "reflexive-classify-actual"
-        (isActuallyProven (classifyActuallyProven (mkId "x") "x" metaLadder (designProof "x" "y" [] []) (cert "x") specimen))
+  , pcf (K CoEvaluation Thing UnitTest Observability) "unit-report-empty"
+        reportTotal
+        (\rs => totalCount (generateClassificationSummary rs))
+  , pcf (K CoEvaluation Thing UnitTest Maintainability) "unit-coverage-empty"
+        coverageCount
+        coveredCatAspect
+  , pcf (K CoEvaluation Thing ReflexiveTest Versability) "reflexive-classify-unproven"
+        (classifierSpec exactlyUnproven refUnp "MkTestMetadata built directly with PUnproven")
+        (classifyUnproven (mkId "x") "x" specimen)
+  , pcf (K CoEvaluation Collective ReflexiveTest Security) "reflexive-classify-provisional"
+        (classifierSpec exactlyProvisional refProv "MkTestMetadata built directly with PProvisionallyProven")
+        provM
+  , pcf (K CoEvaluation Collective ReflexiveTest Safety) "reflexive-classify-actual"
+        (classifierSpec exactlyActual refAct "MkTestMetadata built directly with PActuallyProven")
+        actM
   ]
 
 --/ Run every cell, returning its coordinate, metadata, and result.

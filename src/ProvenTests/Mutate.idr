@@ -352,3 +352,121 @@ pickSample =
 public export
 samePick : CostPick -> CostPick -> Bool
 samePick f g = all (\xs => f xs == g xs) pickSample
+
+-- =============================================================================
+-- FAMILY 6: LISTS (cardinality / enumeration checks)
+-- =============================================================================
+-- The ways an enumeration (a list that is claimed to hold exactly N distinct items)
+-- goes wrong: an item is lost, an item is repeated, the list is emptied, or an item is
+-- overwritten by another so the LENGTH stays right but the content is not. The last
+-- one is the interesting one: a bare `length xs == N` payload cannot see it.
+
+--/ Final element removed (total: a structural drop, no `init` partiality).
+public export
+dropLastL : List a -> List a
+dropLastL []        = []
+dropLastL [_]       = []
+dropLastL (x :: xs) = x :: dropLastL xs
+
+--/ Last element replaced by the first (same length, one item lost, one repeated).
+public export
+overwriteLast : List a -> List a
+overwriteLast []        = []
+overwriteLast (x :: xs) = x :: go xs
+  where
+    go : List a -> List a
+    go []        = []
+    go [_]       = [x]
+    go (y :: ys) = y :: go ys
+
+public export
+listMutators : Mutators (List a)
+listMutators xs =
+  [ MkMutant "empty" []
+  , MkMutant "drop-first" (drop 1 xs)
+  , MkMutant "drop-last" (dropLastL xs)
+  , MkMutant "duplicate-first" (case xs of { [] => []; (x :: r) => x :: x :: r })
+  , MkMutant "overwrite-last-with-first" (overwriteLast xs)
+  ]
+
+--/ Equality of two lists under a key function (items need not have an Eq instance).
+public export
+sameListBy : Eq k => (a -> k) -> List a -> List a -> Bool
+sameListBy key xs ys = map key xs == map key ys
+
+--/ All keys distinct (the payload strengthening a bare length check needs).
+public export
+distinctBy : Eq k => (a -> k) -> List a -> Bool
+distinctBy key xs = go (map key xs)
+  where
+    go : List k -> Bool
+    go []        = True
+    go (y :: ys) = not (elem y ys) && go ys
+
+-- =============================================================================
+-- FAMILY 7: PREDICATES (a Bool-valued check over a sample domain)
+-- =============================================================================
+-- The ways a predicate is wrong: always true, always false, inverted, or wrong at the
+-- first / last sampled input. Sameness is agreement on the sample domain, so what the
+-- domain contains is the stated fault model.
+
+public export
+agreeOn : List a -> (a -> Bool) -> (a -> Bool) -> Bool
+agreeOn dom f g = all (\x => f x == g x) dom
+
+public export
+predMutators : (eqv : a -> a -> Bool) -> (dom : List a) -> Mutators (a -> Bool)
+predMutators eqv dom f =
+  [ MkMutant "constant-True" (\_ => True)
+  , MkMutant "constant-False" (\_ => False)
+  , MkMutant "negated" (\x => not (f x))
+  , MkMutant "wrong-at-first-sample"
+      (case dom of { [] => f; (d :: _) => \x => if eqv x d then not (f x) else f x })
+  , MkMutant "wrong-at-last-sample"
+      (case reverse dom of { [] => f; (d :: _) => \x => if eqv x d then not (f x) else f x })
+  ]
+
+-- =============================================================================
+-- FAMILY 8: LABELS (a Show-like function a -> String over a finite domain)
+-- =============================================================================
+-- A label function is wrong when it is empty, constant (collapses distinct items to
+-- one label), blanks one item, makes two items collide, or garbles one item.
+
+public export
+labelMutators : (eqv : a -> a -> Bool) -> (dom : List a) -> Mutators (a -> String)
+labelMutators eqv dom f =
+  [ MkMutant "constant-empty" (\_ => "")
+  , MkMutant "constant-question-mark" (\_ => "?")
+  , MkMutant "blank-first"
+      (case dom of { [] => f; (d :: _) => \x => if eqv x d then "" else f x })
+  , MkMutant "collide-last-with-first"
+      (case (dom, reverse dom) of
+         (d :: _, l :: _) => \x => if eqv x l then f d else f x
+         _                => f)
+  , MkMutant "garble-first"
+      (case dom of { [] => f; (d :: _) => \x => if eqv x d then f x ++ "!" else f x })
+  ]
+
+public export
+sameLabelsOn : List a -> (a -> String) -> (a -> String) -> Bool
+sameLabelsOn dom f g = all (\x => f x == g x) dom
+
+-- =============================================================================
+-- FAMILY 9: MEASURES (a count over a list: List a -> Nat)
+-- =============================================================================
+-- The ways a count is wrong: constant, off by one either way, or it counts the raw
+-- length where distinct items were meant (invisible until the input has a repeat).
+
+public export
+measureMutators : Mutators (List a -> Nat)
+measureMutators f =
+  [ MkMutant "constant-zero" (\_ => 0)
+  , MkMutant "constant-one" (\_ => 1)
+  , MkMutant "plus-one" (\xs => S (f xs))
+  , MkMutant "minus-one" (\xs => minus (f xs) 1)
+  , MkMutant "raw-length" length
+  ]
+
+public export
+sameMeasureOn : List (List a) -> (List a -> Nat) -> (List a -> Nat) -> Bool
+sameMeasureOn dom f g = all (\xs => f xs == g xs) dom
