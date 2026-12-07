@@ -207,7 +207,9 @@ validator, are not counted in `total`/`passed`/`covered_cells`.
 
 | `summary.covered_cells`
 | Must equal the number of distinct `(category, aspect)` cells among entries
-  whose `result.outcome` is `passed` and whose `fixture_obligation` is not `FixtureDebt`. Computed by the validator; a mismatch is
+  whose `result.outcome` is `passed` and whose `fixture_obligation` is `Fixtures`. A
+  `CannotFailByDesign` entry is a test that ran (it counts in `passed` and `total`) but covers no
+  cell, and a `FixtureDebt` entry is not a test at all. Computed by the validator; a mismatch is
   a rejection. See <<coverage>>.
 
 | `summary.passed / failed / errors / skipped`
@@ -235,7 +237,8 @@ validator, are not counted in `total`/`passed`/`covered_cells`.
 | `entries[].fixture_obligation`
 | `Fixtures`, `CannotFailByDesign` or `FixtureDebt`. `Fixtures` requires a
   `fixtures` object with both a `silence` and a `firing` member; `FixtureDebt`
-  requires a `fixture_debt_ref` and is excluded from the ledger.
+  requires a `fixture_debt_ref` and is excluded from the ledger. `CannotFailByDesign` entries
+  cannot fail by construction, so they are counted as tests but are never evidence for a cell.
 |===
 
 === 1.4 Coverage is derived, never asserted
@@ -254,8 +257,8 @@ coveredFrom [(co, m, Passed)]     = [co] -- coveredFromIncludesPass
 
 The contract restates the same rule for submitted documents: a `#` in a coverage
 grid, or a non-zero `summary.covered_cells`, is legitimate **iff** some entry
-with `result.outcome = "passed"` and a `fixture_obligation` other than `FixtureDebt`
-carries that `(category, aspect)` coordinate.
+with `result.outcome = "passed"` and `fixture_obligation = "Fixtures"` carries that
+`(category, aspect)` coordinate. `CannotFailByDesign` and `FixtureDebt` entries never mint a cell.
 Failed, errored, skipped and absent runs contribute nothing. A report that
 claims more than it ran is rejected by the validator, not waved through.
 

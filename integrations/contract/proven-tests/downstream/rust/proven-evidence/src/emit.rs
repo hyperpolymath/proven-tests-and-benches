@@ -173,7 +173,8 @@ pub fn emit(input: &Value) -> Result<Value, EmitError> {
                 "error" => errored += 1,
                 _ => skipped += 1,
             }
-            if outcome == "passed" {
+            // A CannotFailByDesign entry passed but covers no cell (see Entry::covered_cell).
+            if outcome == "passed" && ob != "CannotFailByDesign" {
                 covered.insert((category.to_owned(), aspect.to_owned()));
             }
         }

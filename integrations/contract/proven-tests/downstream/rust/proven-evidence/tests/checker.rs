@@ -266,3 +266,22 @@ fn manifests_can_read_fixtures_only_within_the_selected_surface() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn emitter_does_not_mint_a_cell_from_a_cannot_fail_entry() {
+    use proven_evidence::emit::emit;
+    let doc = json!({"tests": [
+        {"module": "m", "name": "by_design", "category": "Reflexive", "aspect": "Maintainability",
+         "tier": "Unproven", "outcome": "passed", "fixture_obligation": "CannotFailByDesign"},
+        {"module": "m", "name": "real", "category": "Unit", "aspect": "Functionality",
+         "tier": "Unproven", "outcome": "passed", "fixture_obligation": "Fixtures",
+         "silence": {"source": "RuntimeConstructed", "description": "clean"},
+         "firing": {"source": "RuntimeConstructed", "defect_class": "declared"}}]});
+    let out = emit(&doc).expect("honest input emits");
+    assert_eq!(out["summary"]["passed"], json!(2), "both ran and passed");
+    assert_eq!(out["summary"]["covered_cells"], json!(1), "only the Fixtures entry covers a cell");
+    assert_eq!(out["summary"]["lattice_covered"], json!(1));
+    // The emitted document must satisfy the validator that reads it back.
+    let violations = proven_evidence::validate(&out).unwrap();
+    assert!(violations.is_empty(), "{violations:?}");
+}

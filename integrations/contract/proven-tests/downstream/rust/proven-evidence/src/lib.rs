@@ -160,6 +160,19 @@ impl Entry {
             Some((self.category.clone(), self.aspect.clone()))
         }
     }
+
+    /// The cell this entry may *cover*. A `CannotFailByDesign` entry covers none:
+    /// it passed, but it cannot fail by construction, so it is no evidence about
+    /// the (category, aspect) cell it sits in. It still counts as a test that ran
+    /// (`passed`, `total`); only coverage is withheld, which is the line
+    /// `FixtureDebt` crosses further (debt counts as nothing at all).
+    pub fn covered_cell(&self) -> Option<(String, String)> {
+        if self.fixture_obligation == "CannotFailByDesign" {
+            None
+        } else {
+            self.cell()
+        }
+    }
 }
 
 /// The summary a repository submits alongside its entries.
@@ -207,7 +220,8 @@ pub fn parse(doc: &Value) -> Result<Report, String> {
 /// Validate tier evidence, fixture obligations and derived summary counts.
 ///
 /// Returns detected violations, including malformed entries and an absent
-/// summary. Coverage counts distinct cells from passed, non-debt entries,
+/// summary. Coverage counts distinct cells from passed entries whose
+/// fixture obligation is `Fixtures` (not `FixtureDebt`, not `CannotFailByDesign`),
 /// only if coordinates are recognised schema-v2 axes. This checks `covered_cells`,
 /// both lattice counters, outcome counts, `total` and tier tallies. The eleven
 /// recognised summary counters must be non-negative integers representable as
@@ -391,7 +405,7 @@ impl ValidationCounts {
         match outcome {
             "passed" => {
                 self.passed += 1;
-                if let Some(c) = entry.cell() {
+                if let Some(c) = entry.covered_cell() {
                     self.cells.insert(c);
                 }
             }
@@ -471,6 +485,7 @@ impl ValidationCounts {
 /// Derive the summary from the entries alone. Nothing is read out of the
 /// report's own summary: `covered_cells` and `lattice_covered` are the distinct
 /// (category, aspect) cells of the entries that ran and passed.
+/// A `CannotFailByDesign` entry ran and passed but covers no cell.
 ///
 /// `FixtureDebt` entries contribute only to recognised tier tallies. The
 /// The old lattice_cells parameter is retained for API compatibility but is
@@ -496,8 +511,8 @@ pub fn summarise(entries: &[Entry], _lattice_cells: i64) -> Summary {
         match e.result.outcome.as_str() {
             "passed" => {
                 passed += 1;
-                if valid_v2_cell(&e.category, &e.aspect) {
-                    cells.insert((e.category.clone(), e.aspect.clone()));
+                if let Some(c) = e.covered_cell().filter(|(cat, asp)| valid_v2_cell(cat, asp)) {
+                    cells.insert(c);
                 }
             }
             "failed" => failed += 1,
@@ -609,6 +624,60 @@ mod test {
         assert_eq!(s.passed, 3);
         assert_eq!(s.covered_cells, 2, "duplicates must not inflate coverage");
         assert_eq!(s.lattice_covered, 2);
+    }
+
+    /// A `CannotFailByDesign` entry is a test that ran and passed, but it cannot
+    /// fail by construction, so it is no evidence about its cell.
+    fn cannot_fail(category: &str, aspect: &str) -> Value {
+        let mut e = entry("Unproven", "passed", category, aspect);
+        e["fixture_obligation"] = json!("CannotFailByDesign");
+        e.as_object_mut().unwrap().remove("fixtures");
+        e
+    }
+
+    #[test]
+    fn cannot_fail_entry_counts_as_a_test_but_covers_no_cell() {
+        let doc = conforming(vec![
+            entry("Unproven", "passed", "Unit", "Functionality"),
+            cannot_fail("Unit", "Security"),
+        ]);
+        assert!(validate(&doc).unwrap().is_empty(), "{:?}", validate(&doc));
+        let s = summarise(&entries_of(&doc), LATTICE_CELLS);
+        assert_eq!(s.total, 2, "it is still a test that ran");
+        assert_eq!(s.passed, 2);
+        assert_eq!(s.covered_cells, 1, "only the Fixtures entry covers a cell");
+        assert_eq!(s.lattice_covered, 1);
+    }
+
+    #[test]
+    fn cannot_fail_entry_alone_covers_nothing() {
+        let doc = conforming(vec![cannot_fail("Reflexive", "Maintainability")]);
+        assert!(validate(&doc).unwrap().is_empty(), "{:?}", validate(&doc));
+        let s = summarise(&entries_of(&doc), LATTICE_CELLS);
+        assert_eq!((s.passed, s.total), (1, 1));
+        assert_eq!((s.covered_cells, s.lattice_covered), (0, 0));
+    }
+
+    #[test]
+    fn claiming_a_cell_from_a_cannot_fail_entry_is_refused() {
+        // NEGATIVE control: a producer that mints coverage from a CannotFailByDesign
+        // entry (the old behaviour) is rejected, naming covered_cells.
+        let mut doc = conforming(vec![cannot_fail("Reflexive", "Maintainability")]);
+        doc["summary"]["covered_cells"] = json!(1);
+        doc["summary"]["lattice_covered"] = json!(1);
+        let violations = validate(&doc).unwrap();
+        assert!(violations.iter().any(|x| x.contains("covered_cells")), "{violations:?}");
+        assert!(violations.iter().any(|x| x.contains("lattice_covered")), "{violations:?}");
+    }
+
+    #[test]
+    fn cannot_fail_entry_does_not_hide_a_real_entry_in_the_same_cell() {
+        let doc = conforming(vec![
+            cannot_fail("Unit", "Functionality"),
+            entry("Unproven", "passed", "Unit", "Functionality"),
+        ]);
+        assert!(validate(&doc).unwrap().is_empty());
+        assert_eq!(summarise(&entries_of(&doc), LATTICE_CELLS).covered_cells, 1);
     }
 
     #[test]
