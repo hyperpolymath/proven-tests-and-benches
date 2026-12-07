@@ -115,7 +115,7 @@ proven-tests-and-benches/
 ├── PROOFS.adoc               # the proof catalogue, per suite
 ├── ARCHITECTURE.md           # structure + a standing list of known defects
 ├── AGENTS.md                 # read this before changing anything with an agent
-├── src/ProvenTests/          # 33 modules: the framework
+├── src/ProvenTests/          # 34 modules: the framework
 │   ├── Types.idr             # provenance (the core idea); TestCategory ×17 and
 │   │                         # TestAspect ×14 enums live here, not in Taxonomy.idr
 │   ├── Classification.idr    # tier constructors and honest promotion

@@ -21,6 +21,7 @@ import HigherOrderTests.TransferTests
 import SetTheoryTests.BasicsTests
 import SetTheoryTests.AdvancedTests
 import ExecutionTruthTests.Checks
+import SpecimenTests.Controls
 import System
 
 %default total
@@ -176,7 +177,8 @@ suite : TestSuite
 suite = MkTestSuite "Spec suites (Proven + AffineScript + HigherOrder + SetTheory)"
           (map toRunnable allProvenLawsTests ++ map toRunnable allTropicalLawsTests
            ++ map toRunnable allSuiteTests
-           ++ map toRunnable allExecutionTruthTests)
+           ++ map toRunnable allExecutionTruthTests
+           ++ map toRunnable allSpecimenTests)
 
 isPass : TestResult -> Bool
 isPass Passed = True
