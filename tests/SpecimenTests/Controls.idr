@@ -125,6 +125,16 @@ killRateDiscriminates =
            else Failed ("kill-rate measurement did not discriminate: strong " ++ show (killed strong, survived strong)
                         ++ " weak " ++ show (killed weak, survived weak)))
 
+-- FIRING 3 (batch 2 families): a bare length check on an enumeration cannot see an item
+-- overwritten by another; declared against the list family it MUST be reported.
+bareLengthCaught : IO TestResult
+bareLengthCaught =
+  let ref = [Fin 1, Fin 2, Fin 3]
+      s = MkSpecimens (\xs => length xs == 3) ref (==) listMutators
+            (map mutantName (filter (\m => mutantValue m /= ref) (listMutators ref))) "literal three-element list"
+  in expect "a bare length payload must be caught naming the overwrite"
+       (failedWith "overwrite-last-with-first") (runSpecimens s ref)
+
 -- Each control carries its own real fixture pair: silence is a sound declaration, firing is
 -- the planted fault, both executed above.
 makeControl : String -> String -> IO TestResult -> UnprovenTest
@@ -150,4 +160,5 @@ allSpecimenTests =
   , makeControl "specimens-equivalent-mutation-is-void"     "class names an equivalent mutation" equivalentMutation
   , makeControl "specimens-residue-is-listed"               "narrow class leaves residue" residueListed
   , makeControl "specimens-kill-rate-discriminates"         "weak battery under 80%" killRateDiscriminates
+  , makeControl "specimens-bare-length-payload-caught"      "payload checks length only; an item is overwritten" bareLengthCaught
   ]
