@@ -259,6 +259,13 @@ fixtureMembers (CannotFailByDesign r) =
 fixtureMembers (FixtureDebt d) =
   [ ("fixture_obligation", jstr "FixtureDebt"), ("fixture_debt_ref", jstr d) ]
 
+--/ A CannotFailByDesign entry ran and passed but cannot fail by construction, so it
+--/ covers no cell (the validator, proven-evidence, refuses to count it).
+cannotFail : PlacedTest -> Bool
+cannotFail p = case fixtures (placed_meta p) of
+  CannotFailByDesign _ => True
+  _                    => False
+
 isDebt : PlacedTest -> Bool
 isDebt p = case fixtures (placed_meta p) of
   FixtureDebt _ => True
@@ -306,10 +313,11 @@ isSkipped _              = False
 tierIs : ProvenStatus -> (PlacedTest, TestResult) -> Bool
 tierIs s (p, _) = getProvenStatus (placed_meta p) == s
 
---/ The distinct (category, aspect) cells covered by non-debt entries that passed.
+--/ The distinct (category, aspect) cells covered by entries that passed and are
+--/ neither FixtureDebt (not a test) nor CannotFailByDesign (no evidence about the cell).
 coveredCellList : List (PlacedTest, TestResult) -> List (TestCategory, TestAspect)
 coveredCellList es =
-  nub [ (placed_category p, placed_aspect p) | (p, r) <- es, not (isDebt p), entryPassed (p, r) ]
+  nub [ (placed_category p, placed_aspect p) | (p, r) <- es, not (isDebt p), not (cannotFail p), entryPassed (p, r) ]
 
 --/ The full run report (schema_version 2). Takes the run entries and the total
 --/ number of category x aspect cells (the lattice denominator).

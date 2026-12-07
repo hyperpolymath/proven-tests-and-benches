@@ -19,6 +19,8 @@
 #   5  NEGATIVE: tampered summary                 -> exit non-zero (check refuses it)
 #   6  counts did not drop: >= 41 entries, all 41+ passed, tiers add up
 #   7  the JSON encoder escapes control characters below U+0020 (needs idris2 + the installed package)
+#   8  covered_cells equals an independent recomputation (Fixtures entries only)
+#   9  NEGATIVE: a cell minted from a CannotFailByDesign entry is refused
 #
 # Exit codes: 0 every control behaved as planted; 1 at least one did not;
 #             2 NO CHECK PERFORMED (report or validator missing). Never 0.
@@ -92,6 +94,30 @@ if [[ "$n" -ge 41 ]] && [[ "$np" -ge 41 ]] && [[ "$np" -eq "$n" ]] && [[ "$tiers
 else
   echo "  FAIL  6 counts: entries=$n passed=$np tiers=$tiers (want >=41, all passed, tiers = entries)"
   failed=$((failed + 1))
+fi
+
+# 8: coverage is derived independently here and must equal what the validator derives:
+# distinct cells of passed entries whose fixture_obligation is Fixtures. A CannotFailByDesign
+# or FixtureDebt entry covers no cell, so the framework's own report must not claim one.
+want_cells="$(jq '[.entries[] | select(.result.outcome == "passed" and .fixture_obligation == "Fixtures") | [.category, .aspect]] | unique | length' "$REPORT")"
+got_cells="$(jq '.summary.covered_cells' "$REPORT")"
+lat_cells="$(jq '.summary.lattice_covered' "$REPORT")"
+if [ "$want_cells" = "$got_cells" ] && [ "$want_cells" = "$lat_cells" ]; then
+  echo "  PASS  8 covered_cells = lattice_covered = $want_cells, recomputed from Fixtures entries only"
+  passed=$((passed + 1))
+else
+  echo "  FAIL  8 covered_cells=$got_cells lattice_covered=$lat_cells but $want_cells cell(s) have a Fixtures entry that passed"
+  failed=$((failed + 1))
+fi
+
+# 9: NEGATIVE control: a report that claims a cell from a CannotFailByDesign entry (the old
+# behaviour) is refused by the validator, naming covered_cells.
+if [ "$(jq '[.entries[] | select(.fixture_obligation == "CannotFailByDesign" and .result.outcome == "passed")] | length' "$REPORT")" -gt 0 ]; then
+  jq '.summary.covered_cells = (.summary.covered_cells + 1) | .summary.lattice_covered = (.summary.lattice_covered + 1)' "$REPORT" > "$WORK/mint.json"
+  expect "9 a cell minted from a CannotFailByDesign entry is refused" 1 "covered_cells" \
+    "$EVIDENCE" emit "$WORK/mint.json" "$WORK/mint-out.json"
+else
+  echo "  NOTE  9 the report has no passed CannotFailByDesign entry; the negative control was NOT exercised"
 fi
 
 # 7: the encoder escapes every control character below U+0020 (RFC 8259), so a

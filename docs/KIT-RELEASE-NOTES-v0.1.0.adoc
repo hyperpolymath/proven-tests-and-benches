@@ -49,7 +49,8 @@ LAYER2-CONTRACT.
   consumer and require a deliberately defective case.
 * PTB's own framework report is not the evidence behind this tag. Its 40 FixtureDebt
   entries are excluded from validator counts, and its one non-debt entry is
-  CannotFailByDesign (see the report schema v2 PR).
+  CannotFailByDesign, which counts as a test but covers no cell (validator-derived
+  coverage of the framework report is 0).
 * Layer 3's umbrella wiring (`proven.yml`) is not done by this repository.
 
 == Verification at the tag
