@@ -10,6 +10,7 @@ import ProvenTests.Classification
 import ProvenTests.Taxonomy
 import ProvenTests.Zigzag
 import ProvenTests.Tropical
+import ProvenTests.Mutate
 import ProvenTests.Baton
 import ProvenTests.E2E
 import ProvenTests.Coverage
@@ -71,6 +72,69 @@ cellDebt = FixtureDebt "B2-LEGACY-SUITE: pre-doctrine cell helper, no fixture pa
 -- runtime firing fixture can exist for it.
 specimen : FixtureObligation
 specimen = CannotFailByDesign "classification specimen: reflexive test data exercising the classifiers, never executed as a test"
+
+-- A cell with REAL fixtures (docs/TEST-DOCTRINE.adoc). The silence fixture is an
+-- independent reference implementation; the firing fixtures are the generated
+-- mutants of that reference (ProvenTests.Mutate). Both are EXECUTED on every run, so
+-- there is no way to claim a pair without running it, and the cell fails with a
+-- named fault if the harness fires in silence or the payload is silent on a mutant
+-- of its declared class. FixtureDebt is not available to these helpers.
+fixturesOf : Specimens a -> FixtureObligation
+fixturesOf s =
+  Fixtures (MkFixturePair
+    (MkSilenceFixture (RuntimeConstructed "independent reference implementation") (referenceNote s))
+    (MkFiringFixture  (RuntimeConstructed "generated mutants of the reference") (classText s)))
+
+-- Provisionally-Proven cell with real, generated fixtures.
+pcf : ZigzagCoord -> String -> Specimens a -> a -> CellTest
+pcf co name s subject =
+  MkCellTest co
+    (withCoord co (classifyProvisionallyProven (mkId name) name provenTestsFrameworkProof (cert name) (fixturesOf s)))
+    (pure (runSpecimens s subject))
+
+-- Unproven cell driven by an IO action, with explicitly stated real fixtures.
+uioc : ZigzagCoord -> String -> FixtureObligation -> IO TestResult -> CellTest
+uioc co name fx act =
+  MkCellTest co (withCoord co (classifyUnproven (mkId name) name fx)) act
+
+-- Unproven (smoke-strength) cell with real, generated fixtures.
+ucf : ZigzagCoord -> String -> Specimens a -> a -> CellTest
+ucf co name s subject =
+  MkCellTest co (withCoord co (classifyUnproven (mkId name) name (fixturesOf s)))
+    (pure (runSpecimens s subject))
+
+-- Independent reference implementations (silence fixtures). Each is written from the
+-- specification, not from the subject's definition, so a subject defect cannot
+-- hide in the reference.
+refOplus : BinOp
+refOplus = \a, b => case (a, b) of
+                      (PosInf, y)    => y
+                      (x, PosInf)    => x
+                      (Fin x, Fin y) => if x <= y then Fin x else Fin y
+
+refOtimes : BinOp
+refOtimes = \a, b => case (a, b) of
+                       (Fin x, Fin y) => Fin (x + y)
+                       _              => PosInf
+
+refLte : LeOp
+refLte = \a, b => case (a, b) of
+                     (_, PosInf)    => True
+                     (PosInf, Fin _) => False
+                     (Fin x, Fin y) => x <= y
+
+refCheapest : CostPick
+refCheapest = \(x ::: xs) => foldr (\a, acc => case (a, acc) of
+                                              (PosInf, y)    => y
+                                              (x', PosInf)   => x'
+                                              (Fin p, Fin q) => if p <= q then Fin p else Fin q) x xs
+
+refMinN : NatOp
+refMinN = \a, b => if a <= b then a else b
+
+-- Every non-equivalent mutation: the declared class "the whole family".
+wholeFamily : Mutators a -> (a -> a -> Bool) -> a -> List String
+wholeFamily ms eqv r = [ mutantName m | m <- ms r, not (eqv r (mutantValue m)) ]
 
 -- Provisionally-Proven cell from a pure boolean check.
 pc : ZigzagCoord -> String -> Bool -> CellTest
@@ -207,6 +271,50 @@ natPairs = [(0,3),(5,5),(2,8),(9,1),(4,4)]
 finPairs : List (ExtNat, ExtNat)
 finPairs = [(Fin 1, Fin 4), (Fin 6, Fin 2), (Fin 3, Fin 3)]
 
+-- The whole battery of ⊕ assertions the cells above make, as one payload.
+batteryOplus : BinOp -> Bool
+batteryOplus op =
+     op PosInf (Fin 1) == Fin 1 && op (Fin 1) PosInf == Fin 1
+  && op (Fin 10) PosInf == Fin 10 && op PosInf (Fin 10) == Fin 10
+  && op (Fin 2) (Fin 5) == Fin 2 && op (Fin 5) (Fin 2) == Fin 2
+  && all (\(a,b) => refLte a b == (op a b == a)) finPairs
+  && all (\(a,b) => op a b == op b a) extPairs
+  && all (\a => op a a == a) extVals
+
+-- The old "mutation" cell's single hand-written assertion: the weak battery.
+weakBatteryOplus : BinOp -> Bool
+weakBatteryOplus op = op (Fin 5) (Fin 2) /= Fin 5
+
+mutationSpec : (BinOp -> Bool) -> Specimens BinOp
+mutationSpec p =
+  MkSpecimens p refOplus sameBinOp binOpMutators (wholeFamily binOpMutators sameBinOp refOplus)
+              "the battery of min assertions"
+
+-- A real MUTATION test (taxonomy: generated mutants and a kill rate over 80%). The
+-- payload is the battery; the subject is its kill rate against every non-equivalent
+-- generated mutant of the reference. The firing fixture is a battery that is too
+-- weak: it must score under 80%, which proves the measurement can fail.
+mutationCell : IO TestResult
+mutationCell =
+  let strong = score (mutationSpec batteryOplus)
+      weak   = score (mutationSpec weakBatteryOplus)
+  in pure $
+       if not (batteryOplus refOplus) then Failed "harness fault: the battery fires on the reference"
+       else if not (batteryOplus oplus) then Failed "subject violates the battery"
+       else if not (killRateOver 80 strong)
+         then Failed ("kill rate under 80%; survivors " ++ show (survived strong))
+       else if killRateOver 80 weak
+         then Failed "the measurement cannot fail: a one-assertion battery reached 80%"
+       else Passed
+
+mutationFixtures : FixtureObligation
+mutationFixtures =
+  Fixtures (MkFixturePair
+    (MkSilenceFixture (RuntimeConstructed "the full battery on the independent reference")
+                      "kills every non-equivalent generated mutant of min")
+    (MkFiringFixture  (RuntimeConstructed "a one-assertion battery")
+                      "a battery killing at most one mutant of five must score under 80%"))
+
 -- =============================================================================
 -- THE CELLS
 -- =============================================================================
@@ -230,22 +338,46 @@ cellTests =
   , pc  (K CoDevelopment Thing TypeSafeTest Dependability)   "typesafe-dyadic"        runDyadicTests
   , pc  (K CoDesign Collective TypeSafeTest Versability)     "typesafe-bridge"        allBridgeTestsPass
     -- new cells filling the other categories
-  , pc  (K CoDevelopment Thing UnitTest Functionality) "unit-tropical-ops"
-        (oplus (Fin 2) (Fin 5) == Fin 2 && otimes (Fin 2) (Fin 5) == Fin 7)
-  , pc  (K CoImplementation Collective PointToPoint Interoperability) "p2p-lte-oplus-agree"
-        (all (\(a,b) => lteEN a b == (oplus a b == a)) finPairs)
+  , pcf (K CoDevelopment Thing UnitTest Functionality) "unit-tropical-ops"
+        (MkSpecimens
+           (\(p, t) => p (Fin 2) (Fin 5) == Fin 2 && p (Fin 5) (Fin 2) == Fin 2
+                    && t (Fin 2) (Fin 5) == Fin 7 && t PosInf (Fin 1) == PosInf)
+           (refOplus, refOtimes) sameBinOpPair binOpPairMutators
+           (wholeFamily binOpPairMutators sameBinOpPair (refOplus, refOtimes))
+           "independent min-plus operations written from the specification")
+        (oplus, otimes)
+  , pcf (K CoImplementation Collective PointToPoint Interoperability) "p2p-lte-oplus-agree"
+        (MkSpecimens
+           (\(le, op) => all (\(a,b) => le a b == (op a b == a)) finPairs)
+           (refLte, refOplus)
+           (\(l1, o1), (l2, o2) => sameLeOp l1 l2 && sameBinOp o1 o2)
+           (pairMutators leMutators binOpMutators)
+           (wholeFamily (pairMutators leMutators binOpMutators)
+                        (\(l1, o1), (l2, o2) => sameLeOp l1 l2 && sameBinOp o1 o2) (refLte, refOplus))
+           "the order and min, each independently specified: they must agree")
+        (lteEN, oplus)
   , pc  (K CoImplementation Thing BuildTest Maintainability) "build-taxonomy-cardinality"
         (length allTestCategories == 17 && length allTestAspects == 14)
   , uc  (K CoImplementation Thing BuildTest Accessibility) "build-aspect-labels-nonempty"
         (all (\a => show a /= "") allTestAspects)
-  , pc  (K CoEvaluation Thing ExecutionRuntime Functionality) "exec-cheapest"
-        (cheapest (Fin 9 ::: [Fin 4, Fin 1, Fin 7]) == Fin 1)
+  , pcf (K CoEvaluation Thing ExecutionRuntime Functionality) "exec-cheapest"
+        (MkSpecimens
+           (\pick => pick (Fin 9 ::: [Fin 4, Fin 1, Fin 7]) == Fin 1
+                  && pick (Fin 1 ::: [Fin 4, Fin 9]) == Fin 1
+                  && pick (Fin 9 ::: [Fin 4, Fin 1]) == Fin 1)
+           refCheapest samePick pickMutators (wholeFamily pickMutators samePick refCheapest)
+           "an independent cheapest-of-a-list; the subject is `cheapest` itself")
+        cheapest
   , pc  (K CoEvaluation Collective LifecycleTest Observability) "lifecycle-ceremony-bounds"
         (ceremonyStartsProperly validCeremony && ceremonyEndsProperly validCeremony)
   , pc  (K CoEvaluation Collective LifecycleTest Functionality) "lifecycle-ceremony-order"
         (ceremonyHasRequiredOrder validCeremony)
-  , uc  (K CoEvaluation Human SmokeTest Functionality) "smoke-oplus-identity"
-        (oplus PosInf (Fin 1) == Fin 1)
+  , ucf (K CoEvaluation Human SmokeTest Functionality) "smoke-oplus-identity"
+        (MkSpecimens
+           (\op => op PosInf (Fin 1) == Fin 1 && op (Fin 1) PosInf == Fin 1)
+           refOplus sameBinOp binOpMutators (wholeFamily binOpMutators sameBinOp refOplus)
+           "independent min; PosInf is the identity on both sides")
+        oplus
   , uc  (K CoEvaluation Human SmokeTest Usability) "smoke-show-nonempty"
         (show EndToEnd /= "")
     -- ── THIN CELLS ────────────────────────────────────────────────────────
@@ -266,24 +398,48 @@ cellTests =
     -- ROADMAP.md item 1 and TEST-NEEDS.md Gap E. The taxonomy's own rule is
     -- that a placeholder is worse than an absence, because it is read as
     -- evidence — and this repository is copied from by the whole estate.
-  , uc  (K CoDevelopment Thing PropertyBasedTest Functionality) "prop-fixed-vectors-oplus-comm"
-        (all (\(a,b) => oplus a b == oplus b a) extPairs)
-  , uc  (K CoDevelopment Thing PropertyBasedTest Dependability) "prop-fixed-vectors-oplus-idem"
-        (all (\a => oplus a a == a) extVals)
-  , uc  (K CoDevelopment Thing MutationTest Dependability) "mutation-single-handwritten-mutant"
-        (oplus (Fin 5) (Fin 2) /= Fin 5)
-  , uc  (K CoDevelopment Thing FuzzTest Safety) "fuzz-fixed-vectors-min-le-operand"
-        (all (\(a,b) => minN a b <= a) natPairs)
+  , ucf (K CoDevelopment Thing PropertyBasedTest Functionality) "prop-fixed-vectors-oplus-comm"
+        (MkSpecimens
+           (\op => all (\(a,b) => op a b == op b a) extPairs)
+           refOplus sameBinOp binOpMutators
+           ["left-projection", "right-projection"]
+           "independent min; commutative")
+        oplus
+  , ucf (K CoDevelopment Thing PropertyBasedTest Dependability) "prop-fixed-vectors-oplus-idem"
+        (MkSpecimens
+           (\op => all (\a => op a a == a) extVals)
+           refOplus sameBinOp binOpMutators
+           ["constant-PosInf", "constant-zero", "off-by-one"]
+           "independent min; idempotent")
+        oplus
+  , uioc (K CoDevelopment Thing MutationTest Dependability) "mutation-min-battery-kill-rate"
+        mutationFixtures mutationCell
+  , ucf (K CoDevelopment Thing FuzzTest Safety) "fuzz-fixed-vectors-min-le-operand"
+        (MkSpecimens
+           (\op => all (\(a,b) => op a b <= a) natPairs)
+           refMinN sameNatOp natOpMutators
+           ["right-projection", "sum", "maximum"]
+           "independent Nat min; never exceeds the first operand")
+        minN
   , pc  (K CoDesign Collective ContractInvariantTest Interoperability) "contract-baton-routing"
         batonContractHolds
   , pc  (K CoDesign Collective ContractInvariantTest Safety) "contract-effect-state"
         (effectStateImpliesReadWrite stateStack)
-  , pc  (K CoEvaluation Collective RegressionTest Maintainability) "regression-min-identity-is-inf"
-        (oplus (Fin 10) PosInf == Fin 10)
+  , pcf (K CoEvaluation Collective RegressionTest Maintainability) "regression-min-identity-is-inf"
+        (MkSpecimens
+           (\op => op (Fin 10) PosInf == Fin 10 && op PosInf (Fin 10) == Fin 10)
+           refOplus sameBinOp binOpMutators (wholeFamily binOpMutators sameBinOp refOplus)
+           "independent min; PosInf is the identity on both sides")
+        oplus
     -- THIN: evaluates one expression containing PosInf. No fault injection, no
     -- killed process, no resource exhaustion, no partition. See the note above.
-  , uc  (K CoEvaluation Thing ChaosResilienceTest Dependability) "chaos-inf-propagation-only"
-        (cheapest (PosInf ::: [Fin 3, PosInf, Fin 1]) == Fin 1)
+  , ucf (K CoEvaluation Thing ChaosResilienceTest Dependability) "chaos-inf-propagation-only"
+        (MkSpecimens
+           (\pick => pick (PosInf ::: [Fin 3, PosInf, Fin 1]) == Fin 1
+                  && pick (Fin 1 ::: [PosInf, Fin 3, PosInf]) == Fin 1)
+           refCheapest samePick pickMutators (wholeFamily pickMutators samePick refCheapest)
+           "an independent cheapest-of-a-list, with PosInf in either position; the subject is `cheapest`")
+        cheapest
   , pc  (K CoImplementation Thing CompatibilityTest Portability) "compat-show-roundtrip"
         (show (Fin 42) == "42" && show PosInf == "inf")
   , pc  (K CoImplementation Thing CompatibilityTest Versability) "compat-kategoria-levels"
