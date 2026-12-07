@@ -56,8 +56,14 @@ isPassed _ = False
 
 -- SILENCE: a sound declaration passes.
 silencePasses : IO TestResult
-silencePasses = expect "a sound declaration must pass" isPassed
-                  (runSpecimens (spec strongIdentity family) oplus)
+silencePasses =
+  let silent = runSpecimens (spec strongIdentity family) oplus
+      firing = runSpecimens (spec weakIdentity family) oplus
+  in pure (case (silent, firing) of
+             (Passed, Failed m) => if isInfixOf "right-projection" m then Passed
+                                   else Failed ("firing specimen failed for the wrong reason: " ++ m)
+             (Passed, r) => Failed ("firing specimen (weak payload) did not fire: " ++ show r)
+             (r, _) => Failed ("a sound declaration must pass: got " ++ show r))
 
 -- FIRING 1: the old one-equation payload misses right-projection. Declared against the
 -- whole family it MUST be reported as a payload fault naming that survivor. (This is
@@ -135,7 +141,7 @@ makeControl name defect act =
 public export
 allSpecimenTests : List UnprovenTest
 allSpecimenTests =
-  [ makeControl "specimens-sound-declaration-passes"        "none (silence)" silencePasses
+  [ makeControl "specimens-sound-declaration-passes"        "weak payload (silent on right-projection), run alongside the sound declaration" silencePasses
   , makeControl "specimens-weak-payload-caught"             "payload silent on a declared mutation" weakPayloadCaught
   , makeControl "specimens-harness-fault-detected"          "reference violates the payload" harnessFault
   , makeControl "specimens-subject-failure-distinguished"   "subject violates the payload" subjectFailure
