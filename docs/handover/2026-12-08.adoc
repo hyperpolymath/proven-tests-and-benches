@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+//
+// Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
+//
 = Handover, 2026-12-08: retiring FixtureDebt "B2-LEGACY-SUITE"
 :toc:
 
