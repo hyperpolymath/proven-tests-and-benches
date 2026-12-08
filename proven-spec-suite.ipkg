@@ -20,4 +20,5 @@ modules = ProvenLawsTests.LawsTests,
          SetTheoryTests.AdvancedTests,
          ExecutionTruthTests.Fixtures,
          ExecutionTruthTests.Checks,
+         SpecimenTests.Controls,
          SpecSuite.Main

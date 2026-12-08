@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+//
+// Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>
+//
+= Handover, 2026-12-08: retiring FixtureDebt "B2-LEGACY-SUITE"
+:toc:
+
+== State
+
+Real, executed silence/firing fixtures replace `FixtureDebt "B2-LEGACY-SUITE"` entries in `src/ProvenTests/Cells.idr`, using the mutator catalogues in `src/ProvenTests/Mutate.idr`.
+
+* Done (merged): batch 1 (#150, ten min-plus cells) and batch 2 (#151, the 15 pure checks). 25 of the 40 legacy entries are retired.
+* Remaining: 15 entries still carry `cellDebt`.
+** 4 IO/meta cells: `e2e-framework-pipeline`, `meta-failing-test-detected`, `perf-tropical-workload`, `repro-battery-determinism`.
+** 9 type-safe suites: `typesafe-{bridge,ceremonial,choreographic,decorative,dependent,dyadic,effects,epistemic,tropical}`. These need module refactors so each suite exposes a subject a mutator can perturb.
+** 2 proof cells: `tropical-semiring-laws`, `meta-coverage-laws`. Plan: runtime specimens plus Idris2 `failing` blocks.
+* Not started: the relational (miniKanren-style, fuel-bounded) specimen search, selection as ordering only (a deselected test reports NOT PERFORMED, exit 2, local only, never a CI gate), and budgeted selection by tropical cost.
+* Not started: guardrails that wait on the last conversion: remove `cellDebt` so debt is unconstructible for cells, and promote `Specimens` and its helpers into the exported framework library.
+
+== How the method works
+
+* The silence fixture is an independent reference. The firing fixtures are generated mutants of it.
+* A test declares a fault model (`inClass`). Every other non-equivalent mutation is listed as residue, never hidden.
+* A declaration that names nothing, names a missing mutation, or names an equivalent one is an Error (no check performed), not a pass.
+* The harness is proved in `Mutate.idr` (`verdictSound`, `runSpecimensPassedMeans`, `harnessFaultNeverPasses`) and exercised by the controls in `tests/SpecimenTests/Controls.idr`.
+
+== Findings the generated mutants produced
+
+* A bare `length xs == N` cannot see an item overwritten by another.
+* A classifier check that asks only "is this status" cannot see a wrong status that also satisfies it.
+* A router check where both inputs carry the same provenance cannot see which provenance was carried.
+* The two label cells claim non-empty and distinct labels only. Garbled but non-empty labels are declared residue.
+
+== Open for the owner
+
+. Decide `STATE.a2ml` `library-modules` 33 to 34 (flagged in #150).
+. Validator-derived passed/covered counts after #151 were not measured locally; CI reports them.
+. Sign `kit-v0.1.0`.
+. Grants for the repositories behind items (c) and (d) of the original CI-source-fixer brief; their status is unknown to this session.
+
+== Next step
+
+Take the four IO/meta cells (quickest), then the two proof cells, then the nine type-safe suites. Registers to keep in step: `DEBT.adoc` S-8 and `TEST-NEEDS.adoc`.
