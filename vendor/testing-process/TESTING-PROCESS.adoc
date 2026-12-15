@@ -1,0 +1,104 @@
+= Testing process (vendored companion)
+:toc:
+
+Vendored snapshot companion to `TESTING-TAXONOMY.adoc` (canonical:
+`metadatastician/standards` `3-practice/testing-and-benchmarking/`, pin in
+`SYNC.deed`). Taxonomy says *what* evidence exists; this says *how* work
+moves, situated in established practice so we do not reinvent known bad
+practice. Local patches go upstream first, then re-vendor; never edit the
+vendored taxonomy in place.
+
+== Pathway (Jonathan, 15/12/2026)
+
+. Dogfood pilot in proven-cicd (premier model): keep failure specimens
+  legible briefly, learn, fix properly. No silent waiver extension,
+  red merge, or bypass.
+. Report progress in proven-cicd; train *cicd-squabbler first* (local,
+  takeable/learnable/contributable) — issue #207 under #195.
+. Hypatia global neural+symbolic refinement after local rules are
+  legible — issue #1290 under #1275. Hypatia is huge machinery; second.
+. Everybody look-in: vendored process in all four proven repos
+  (proven-tests-and-benches, proven-cicd-and-workflows, proven-servers,
+  proven), then estate consumers one PR per consumer.
+Owners: repo maintainer owns pin/waivers; squabbler owns local checks;
+Hypatia owns cross-repo consonance; Jonathan owns gate/label acts.
+Evidence gate each step: named denominator, checks read back, falsifier.
+
+== Succinct production process
+
+. *Frame*: business need, CTQs, risk register entry, MoSCoW (Musts
+  ≤~60% effort), timebox fixed, scope flexes, quality never.
+. *Plan*: risk-based test strategy (ISO/IEC/IEEE 29119-2; ISTQB):
+  prioritise by likelihood×impact; V-model traceability requirement↔
+  test level; entry/exit criteria per stage gate.
+. *Build small*: trunk-based, small batches, TDD/property/fuzz where
+  apt, negative controls for every guard, seed replay for randomness.
+. *Verify*: CI gate exactly `CI / gate`; proven plan/verdict; no
+  duplicate witness (same artefact counted twice); waivers warranted,
+  scoped, expiring, retractable; expired = fail closed.
+. *Release*: progressive delivery, SLO/error budget, DORA five
+  (lead time, deploy frequency, failed-deployment recovery, change
+  fail rate, rework rate) with denominators, never vanity counts.
+. *Operate/learn*: incidents→issues, DMAIC on repeat failures,
+  benefits check post-release, lessons log, exact retraction of
+  verdicts whose support retracts.
+
+== Adopt / adapt / reject
+
+[cols="1,3,1"]
+|===
+|Source |Lesson |Verdict
+|PRINCE2/APMP |continued justification, stages, manage-by-exception tolerances, tailoring, risk/issue/change logs, benefits|Adopt governance; reject paperwork theatre
+|DSDM |fixed time/cost/quality, MoSCoW, timeboxes, firm foundations, never compromise quality|Adopt
+|Waterfall/V-model |traceability, stage gates, verification per level|Adapt: levels as evidence, not sequential phases; reject big-bang sign-off
+|Agile/Scrum/Kanban/XP |small batches, WIP limits, TDD, pairing, retrospectives|Adopt flow; reject ceremony/velocity-as-target
+|DevOps/SRE/DORA |CI/CD, SLO/error budgets, blameless postmortems, five metrics|Adopt
+|Lean |value stream, waste removal, pull, poka-yoke, andon (stop the line)|Adopt
+|Six Sigma |see below|Adapt statistically; reject belts/sigma theatre
+|CMMI/ITIL/SAFe/RUP/Spiral/RAD/FDD/Crystal/TOGAF |maturity, service/change, scale coordination, risk-driven spirals, architecture governance|Adapt selectively; reject level-chasing & framework lock-in
+|ISO 9001/31000/27001, 12207, 29119 |QMS, risk, ISMS, lifecycle, test process/docs/techniques|Adopt as vocabulary/tailoring baseline
+|NIST SSDF, OWASP SAMM |secure SDLC practices, maturity|Adopt practices; adapt maturity scoring
+|DO-178C/IEC 61508 |traceability, independence, SIL-graded rigour where safety demands|Adapt by risk class only
+|===
+
+Anti-patterns: gate renamed lookalikes (`CI/gate`≠`CI / gate`),
+aggregator inflation, placeholder counted as consulted, inherited red
+blamed on PR (or vice versa), waiver without expiry/owner, coverage %
+without denominator, green-by-skipping, test weakened to pass.
+
+== Six Sigma, statistically
+
+Fit: DMAIC for existing process defects (expired waivers: Define CTQ
+"no expired warrant passes", Measure denominator, Analyse cause,
+Improve lanes, Control squabbler check); DMADV/DFSS for new gates.
+CTQ tree from voice-of-customer; measurement-system analysis before
+trusting a metric (repeatability/reproducibility of CI itself: flaky
+rate, runner variance); SPC/control charts on bench/flaky/failure
+rates separating common vs special cause (control limits ≠ spec
+limits); capability Cp/Cpk only on stable, approximately normal,
+well-defined characteristics; DOE for interacting factors (toolchain
+× cache × parallelism); FMEA before rollout (severity×occurrence×
+detection, action priority over raw RPN); poka-yoke (fail-closed
+defaults, exact-string gate names); defect denominators always
+(DPMO only with defined unit/opportunity). Reject: belt bureaucracy,
+1.5σ shift as magic, sigma level as marketing, capability on unstable
+or non-normal data without transformation/justification.
+
+== Mathesis beyond classical
+
+Classical QA counts defects; Mathesis grades *warrant*: derived grades
+(not asserted), receipts per claim, seed replay, negative controls,
+OND (observational null disclosure), consonance/warrants with named
+support, trope/type discrimination (particular bearer vs type),
+zigzag routes (aspect×state paths with receipts), exact retraction.
+Falsifiers: grade without receipt; replay diverges; negative control
+passes; retracted support leaves verdict standing; duplicate witness
+counted as corroboration. Evidence: proven-cicd PR #254 (CI / gate
+success, 11 required checks, 15/12/2026), squabbler #207, Hypatia #1290.
+
+== Sources
+
+PeopleCert PRINCE2; Agile Business Consortium DSDM/AgilePM; APM APMP;
+ISO/IEC/IEEE 29119 & 12207; ISTQB; ASQ/NIST Six Sigma & MSA; DORA;
+Google SRE Workbook; NIST SP 800-218 SSDF; OWASP SAMM; ISO 9001/31000/
+27001; DO-178C; IEC 61508. Summaries, not reproduced text.
