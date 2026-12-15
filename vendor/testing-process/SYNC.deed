@@ -1,0 +1,17 @@
+; SYNC.deed — vendoring receipt (proposed syntax, pending deed vocabulary ratification)
+(vendor-sync
+  :schema-version "0.1.0-proposed"
+  :component "testing-process"
+  :consumer "hyperpolymath/proven-tests-and-benches"
+  :source-repo "metadatastician/standards"
+  :source-path "3-practice/testing-and-benchmarking/TESTING-TAXONOMY.adoc"
+  :source-commit "17b1b503e84fcd69be1511348c6ed55a6516cbb3"
+  :source-blob "0ba2de8c79aecd9ed2b033f847f1c46216fdc02d"
+  :vendored-on "2026-12-15"
+  :owner "hyperpolymath"
+  :licence "see source repository"
+  :files (("TESTING-TAXONOMY.adoc" :sha256 "4fa7e4110911f9a653c18315fa273ea5fc6c15019ae98e3f631aaf5903090681")
+          ("TESTING-PROCESS.adoc" :sha256 "49c6e181ecb605c62a791a0f0fe8a6c0106d829536a0e702919a39ab694e66b0" :note "companion, upstream-first"))
+  :local-patches ()
+  :drift-policy :fail-closed-never-auto-overwrite
+  :negative-controls (:tampered-file :missing-receipt :unpinned-reference))
