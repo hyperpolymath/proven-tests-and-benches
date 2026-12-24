@@ -9,9 +9,10 @@ Required by the Proven Tests specification
 
 [IMPORTANT]
 ====
-**47 spec-suite properties are now Actually-Proven** — the 12 laws in
+**57 spec-suite properties are now Actually-Proven** — the 12 laws in
 `Proven/Laws.idr` (2026-07-28), 17 tropical and max-plus laws in
-`Tropical.idr` (2026-10-06) and 18 laws in `Proven/ModelLaws.idr` (2026-12-24)
+`Tropical.idr` (2026-10-06), 18 laws in `Proven/ModelLaws.idr` and 10 in
+`Proven/TypeSafeLaws.idr` (both 2026-12-24)
 of properties that other suites check on examples. The tier was empty until 2026-07-28.
 
 The framework defines three tiers and implements all three. Measured on
@@ -339,6 +340,27 @@ The example tests stay, because they run the code.
 Not proved, and why: laws such as "A union A = A" for an arbitrary `Ord a`. The interface promises nothing about
 `==` or `<=`, so an instance can break them. "Two uses are rejected" needs `v == v` for String, which is a primitive.
 
+=== The type-safe models — 10 laws, and 3 checks that cannot fail
+
+`src/ProvenTests/Proven/TypeSafeLaws.idr`, exercised by `tests/ProvenLawsTests/TypeSafeLawsTests.idr`.
+
+[cols="2,4"]
+|===
+|Subject |What holds for every input
+
+|Relations |equality is reflexive, symmetric and transitive; "less than" is reflexive at no number, although its flag says it is
+|Vectors |forgetting the index keeps the length, so the length check holds for every vector
+|Decoration |a new note never changes the value; nothing made by `decorate` for Nat passes `decorationIsTimestamped`
+|Sessions |one send followed by one receive has no orphaned choice
+|Ceremonies |a ceremony in the required order starts properly
+|===
+
+Three checks in the TypeSafe suites accept *every* input, and the module proves it: `effectStackValid`,
+`dependentInvariant` and `choreographicEndsProperly`. Passing them is no evidence, so these three theorems
+are not counted as properties that pass. Giving those checks something to refuse is open work.
+
+Not proved, and why: the laws in `TypeSafe/Tropical.idr` are over Double, whose arithmetic is a primitive.
+
 === `proven-ordering-laws` — laws of proven's own code (8 theorems)
 
 Added 2026-10-07. Every other proof in this document is about code this
@@ -383,7 +405,7 @@ with them because they are built from those five. A malformed pin, or a pin
 missing from the checkout, exits 2.
 
 *What this does not cover.* These eight tests are a separate executable. They
-are not counted in the spec suite's 47 Actually-Proven properties above. They
+are not counted in the spec suite's 57 Actually-Proven properties above. They
 prove laws of proven at one commit, not of proven's `main`. A pin bump is
 the moment they are re-checked.
 

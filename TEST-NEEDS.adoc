@@ -60,7 +60,7 @@ self-classification) |`+src/ProvenTests/Cells.idr+`
 |Type-safe category suite |*56 / 56 passing*
 |`+./build/exec/proven-tests-suite+`, 2026-08-07
 
-|Spec suite (Proven laws, AffineScript, HigherOrder, SetTheory, execution-truth) |*141 cases passing*, of which *47 report Actually-Proven*; the execution-truth and specimen checks
+|Spec suite (Proven laws, AffineScript, HigherOrder, SetTheory, execution-truth) |*151 cases passing*, of which *57 report Actually-Proven*; the execution-truth and specimen checks
 are Unproven fixture controls
 |`+./build/exec/proven-spec-suite+`, 2026-12-24, local run with Idris2 0.7.0;
 earlier: 113 on 2026-11-15, 92 on 2026-10-06, both with 29 Actually-Proven

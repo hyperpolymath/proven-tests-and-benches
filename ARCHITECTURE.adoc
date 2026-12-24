@@ -31,7 +31,7 @@ looking better than it is.
 
 ....
 .
-├── src/ProvenTests/            # The framework library (35 modules)
+├── src/ProvenTests/            # The framework library (36 modules)
 │   ├── Types.idr               # Provenance, TestCategory, TestAspect, evidence records
 │   ├── Tropical.idr            # Min-plus semiring + max-plus, laws proved total
 │   ├── Coverage.idr            # Derives the coverage grid from executed tests
