@@ -7,6 +7,7 @@ main = ProvenTests.Main
 executable = "proven-tests"
 
 modules = ProvenTests.Proven.Laws,
+         ProvenTests.Proven.ModelLaws,
          ProvenTests.AffineScript.Affinity,
          ProvenTests.AffineScript.Borrow,
          ProvenTests.HigherOrder.Identity,
