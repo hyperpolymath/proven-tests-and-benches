@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Sweep-1 template for Zig: UT, SMK, BLD, P2P. ADAPT: replace parseKv.
-// Run: zig test sweep1.zig. NOT EXECUTED in the foundation container (no zig).
+// Run: zig test sweep1.zig. Passes with Zig 0.15.2 (run by hand 2026-12-25; the self-test does not run it).
 const std = @import("std");
 const t = std.testing;
 
