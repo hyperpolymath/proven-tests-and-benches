@@ -44,7 +44,7 @@ workflow calls it. Pin by tag once one is cut (`kit-v0.x`); until then pin a ful
 | `kit/lib/compat.sh` | Compatibility (CMP): the same command across an environment matrix.
 | `kit/lib/reflexive.sh` | Reflexive (REF): deterministic across two runs; `--idempotent` checks f(f(x)) = f(x).
 | `kit/lib/e2e.sh` | End-to-end (E2E): real entry point, real stdin, checks exit code and stdout.
-| `kit/templates/<lang>/` | UT, SMK, BLD, P2P starting points: rust, bash, agda (verified); idris2, julia, zig, elixir, gleam (written, unverified).
+| `kit/templates/<lang>/` | UT, SMK, BLD, P2P starting points: rust, bash, agda (verified by the self-test); zig (run once by hand on 0.15.2, not in the self-test); idris2, julia, elixir, gleam (written, unverified).
 | `benchmarks/sixsigma/sixsigma.sh` | Six Sigma classifier against the mean of the last 10 main runs.
 | `benchmarks/sixsigma/fetch-baseline.sh` | Pulls those 10 runs from workflow artifacts.
 | `scripts/agda-prove.sh`, `scripts/agda-doubt-check.sh` | Agda `--safe --cubical-compatible` plus the doubt check.

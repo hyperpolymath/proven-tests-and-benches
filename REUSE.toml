@@ -214,3 +214,19 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>"
 SPDX-License-Identifier = "MPL-2.0"
+
+# --- Vendored testing process ----------------------------------------------
+# TESTING-TAXONOMY.adoc carries its own CC-BY-SA-4.0 header. Its two companions
+# carry none, and the receipt records their hashes, so they are declared here
+# and not edited. The split is the one at the top of this file.
+[[annotations]]
+path = "vendor/testing-process/TESTING-PROCESS.adoc"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = "vendor/testing-process/SYNC.deed"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Jonathan D.A. Jewell (hyperpolymath) <jonathan.jewell@open.ac.uk>"
+SPDX-License-Identifier = "MPL-2.0"
