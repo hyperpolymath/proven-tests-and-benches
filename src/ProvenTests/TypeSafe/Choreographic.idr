@@ -42,18 +42,20 @@ choreographicSendRecvValid _ = False
 -- NOTE: the four clauses below are exhaustive over SessionType's four
 -- constructors. A fifth catch-all `_ = False` sat here until 2026-08-07 —
 -- unreachable dead code that read as a rejection path.
-public export
-choreographicEndsProperly : SessionType -> Bool
-choreographicEndsProperly End = True
-choreographicEndsProperly (Send _ st) = choreographicEndsProperly st
-choreographicEndsProperly (Recv _ st) = choreographicEndsProperly st
-choreographicEndsProperly (Choice _ branches) = allEndProperly branches
-  where
-    ||| True when every branch ends properly. Recurses over the list itself,
-    ||| because `all` hides the structural descent from the totality checker.
-    allEndProperly : List SessionType -> Bool
-    allEndProperly [] = True
-    allEndProperly (b :: bs) = choreographicEndsProperly b && allEndProperly bs
+mutual
+  public export
+  choreographicEndsProperly : SessionType -> Bool
+  choreographicEndsProperly End = True
+  choreographicEndsProperly (Send _ st) = choreographicEndsProperly st
+  choreographicEndsProperly (Recv _ st) = choreographicEndsProperly st
+  choreographicEndsProperly (Choice _ branches) = allEndProperly branches
+
+  ||| True when every branch ends properly. Recurses over the list itself,
+  ||| because `all` hides the structural descent from the totality checker.
+  public export
+  allEndProperly : List SessionType -> Bool
+  allEndProperly [] = True
+  allEndProperly (b :: bs) = choreographicEndsProperly b && allEndProperly bs
 
 -- Test: No orphaned choices — every label has a branch, checked RECURSIVELY.
 --

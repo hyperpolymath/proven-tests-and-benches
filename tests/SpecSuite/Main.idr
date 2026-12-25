@@ -12,6 +12,8 @@ import ProvenTests.Framework
 import ProvenTests.Taxonomy
 import ProvenLawsTests.LawsTests
 import ProvenLawsTests.TropicalLawsTests
+import ProvenLawsTests.ModelLawsTests
+import ProvenLawsTests.TypeSafeLawsTests
 import AffineScriptTests.AffinityTests
 import AffineScriptTests.BorrowTests
 import HigherOrderTests.IdentityTests
@@ -176,6 +178,8 @@ allSuiteTests =
 suite : TestSuite
 suite = MkTestSuite "Spec suites (Proven + AffineScript + HigherOrder + SetTheory)"
           (map toRunnable allProvenLawsTests ++ map toRunnable allTropicalLawsTests
+            ++ map toRunnable allModelLawsTests
+            ++ map toRunnable allTypeSafeLawsTests
            ++ map toRunnable allSuiteTests
            ++ map toRunnable allExecutionTruthTests
            ++ map toRunnable allSpecimenTests)

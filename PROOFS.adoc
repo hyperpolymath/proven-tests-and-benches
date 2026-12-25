@@ -9,13 +9,15 @@ Required by the Proven Tests specification
 
 [IMPORTANT]
 ====
-**29 spec-suite properties are now Actually-Proven** — the 12 laws in
-`Proven/Laws.idr` (2026-07-28) plus 17 tropical and max-plus laws in
-`Tropical.idr` (2026-10-06). The tier was empty until 2026-07-28.
+**57 spec-suite properties are now Actually-Proven** — the 12 laws in
+`Proven/Laws.idr` (2026-07-28), 17 tropical and max-plus laws in
+`Tropical.idr` (2026-10-06), 18 laws in `Proven/ModelLaws.idr` and 10 in
+`Proven/TypeSafeLaws.idr` (both 2026-12-24)
+of properties that other suites check on examples. The tier was empty until 2026-07-28.
 
 The framework defines three tiers and implements all three. Measured on
-2026-07-28, after the first Actually-Proven suite landed (before the 17
-tropical and max-plus laws; the table is that snapshot):
+2026-07-28, after the first Actually-Proven suite landed (before the
+later ones; the table is that snapshot):
 
 [cols="2,1,4"]
 !===
@@ -318,6 +320,47 @@ reverse round trip would be false, and a false test is worse than a missing one.
 `traverse` on the empty list is `Just []`, so there is nothing to short-circuit.
 That vacuity is stated in the source rather than hidden behind a passing tick.
 
+==== Laws the example suites only sampled (18 theorems, 2026-12-24)
+
+`src/ProvenTests/Proven/ModelLaws.idr`, exercised by `tests/ProvenLawsTests/ModelLawsTests.idr`.
+The example tests stay, because they run the code.
+
+[cols="2,4"]
+|===
+|Subject |What holds for every input
+
+|Lists |`map` commutes with `reverse`; `map` gives an empty list exactly for an empty list
+|Lenses |get-put, put-get and put-put for the `Point` lens; projecting twice is projecting once
+|Transfers |round trips compose; the identity is a unit; composition is associative
+|Power sets |a list of _n_ items has 2^_n_ sublists, and the empty list and the whole list are among them
+|Affine use |an unused variable is affine; in a one-use trace every variable is
+|Borrows |overlap is symmetric; two shared borrows never conflict; any number of shared borrows can live together; one borrow alone is always fine
+|===
+
+Not proved, and why: laws such as "A union A = A" for an arbitrary `Ord a`. The interface promises nothing about
+`==` or `<=`, so an instance can break them. "Two uses are rejected" needs `v == v` for String, which is a primitive.
+
+=== The type-safe models — 10 laws, and 3 checks that cannot fail
+
+`src/ProvenTests/Proven/TypeSafeLaws.idr`, exercised by `tests/ProvenLawsTests/TypeSafeLawsTests.idr`.
+
+[cols="2,4"]
+|===
+|Subject |What holds for every input
+
+|Relations |equality is reflexive, symmetric and transitive; "less than" is reflexive at no number, although its flag says it is
+|Vectors |forgetting the index keeps the length, so the length check holds for every vector
+|Decoration |a new note never changes the value; nothing made by `decorate` for Nat passes `decorationIsTimestamped`
+|Sessions |one send followed by one receive has no orphaned choice
+|Ceremonies |a ceremony in the required order starts properly
+|===
+
+Three checks in the TypeSafe suites accept *every* input, and the module proves it: `effectStackValid`,
+`dependentInvariant` and `choreographicEndsProperly`. Passing them is no evidence, so these three theorems
+are not counted as properties that pass. Giving those checks something to refuse is open work.
+
+Not proved, and why: the laws in `TypeSafe/Tropical.idr` are over Double, whose arithmetic is a primitive.
+
 === `proven-ordering-laws` — laws of proven's own code (8 theorems)
 
 Added 2026-10-07. Every other proof in this document is about code this
@@ -362,7 +405,7 @@ with them because they are built from those five. A malformed pin, or a pin
 missing from the checkout, exits 2.
 
 *What this does not cover.* These eight tests are a separate executable. They
-are not counted in the spec suite's 29 Actually-Proven properties above. They
+are not counted in the spec suite's 57 Actually-Proven properties above. They
 prove laws of proven at one commit, not of proven's `main`. A pin bump is
 the moment they are re-checked.
 

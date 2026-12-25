@@ -81,15 +81,17 @@ conflicts a b =
     && overlaps a b
     && (a.kind == Exclusive || b.kind == Exclusive)
 
+--/ Every pair of borrows, each pair once.
+public export
+distinctPairs : List Borrow -> List (Borrow, Borrow)
+distinctPairs [] = []
+distinctPairs (x :: xs) = map (\y => (x, y)) xs ++ distinctPairs xs
+
 --/ A set of borrows is well-formed when no two conflict.
 public export
 noConflicts : List Borrow -> Bool
 noConflicts bs =
-  all (\(x, y) => not (conflicts x y)) (distinctPairs bs)
-  where
-    distinctPairs : List Borrow -> List (Borrow, Borrow)
-    distinctPairs [] = []
-    distinctPairs (x :: xs) = map (\y => (x, y)) xs ++ distinctPairs xs
+  all (\pair => not (conflicts (fst pair) (snd pair))) (distinctPairs bs)
 
 -- --- Guarantee 3: borrows don't outlive owners ---------------------------------
 

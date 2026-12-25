@@ -10,6 +10,8 @@ depends = proven-tests
 
 modules = ProvenLawsTests.LawsTests,
          ProvenLawsTests.TropicalLawsTests,
+         ProvenLawsTests.ModelLawsTests,
+         ProvenLawsTests.TypeSafeLawsTests,
          AffineScriptTests.AffinityTests,
          AffineScriptTests.BorrowTests,
          HigherOrderTests.IdentityTests,
