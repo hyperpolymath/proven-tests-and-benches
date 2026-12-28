@@ -1,1 +1,1 @@
-[]
+[{"expires_at":"2027-06-28","file":"vendor/testing-process/TESTING-TAXONOMY.adoc","note":"Vendored snapshot (vendor/testing-process/SYNC.deed, metadatastician/standards 17b1b503); the SD022 src/rust/ references are to echidna's tree, quoted in the taxonomy, not paths in this repo. Editing the vendor copy would break the sync receipt; fix upstream in standards or in Hypatia's handling of repo-qualified references.","rule_module":"structural_drift","severity":"medium","type":"SD022"}]
